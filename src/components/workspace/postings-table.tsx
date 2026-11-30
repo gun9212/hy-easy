@@ -17,7 +17,10 @@ import {
   type RowProps,
 } from "./posting-row-parts";
 
-function DeadlineCell({ posting: p, props }: { posting: Posting; props: RowProps }): React.ReactElement {
+/** What the cells read. The rows themselves are left out, so a new list alone does not rebuild the columns. */
+type ColumnProps = Omit<RowProps, "postings">;
+
+function DeadlineCell({ posting: p, props }: { posting: Posting; props: ColumnProps }): React.ReactElement {
   return (
     <VStack gap={0.5} align="start">
       <DeadlineBadge posting={p} applications={props.applications} now={props.now} />
@@ -33,7 +36,7 @@ function DeadlineCell({ posting: p, props }: { posting: Posting; props: RowProps
   );
 }
 
-function TitleCell({ posting: p, props }: { posting: Posting; props: RowProps }): React.ReactElement {
+function TitleCell({ posting: p, props }: { posting: Posting; props: ColumnProps }): React.ReactElement {
   const closed = eligibility(p, props.applications, props.now).status === "closed";
   return (
     <VStack gap={0.5}>
@@ -85,7 +88,7 @@ function PlaceCell({ posting: p }: { posting: Posting }): React.ReactElement {
 }
 
 /** The demo's order, deadline first, with the compare box and the bookmark at the two ends. */
-function buildColumns(props: RowProps): TableColumn<Posting>[] {
+function buildColumns(props: ColumnProps): TableColumn<Posting>[] {
   return [
     {
       key: "select",
@@ -143,15 +146,24 @@ function buildColumns(props: RowProps): TableColumn<Posting>[] {
 }
 
 export function PostingsTable(props: RowProps): React.ReactElement {
-  const columns = useMemo(() => buildColumns(props), [props]);
+  const { postings, applications, favoriteIds, compared, now, major, hideBookmark, onCompare, onOpen, onFavorite } =
+    props;
+  const columns = useMemo(
+    () =>
+      buildColumns({
+        applications,
+        favoriteIds,
+        compared,
+        now,
+        major,
+        hideBookmark,
+        onCompare,
+        onOpen,
+        onFavorite,
+      }),
+    [applications, favoriteIds, compared, now, major, hideBookmark, onCompare, onOpen, onFavorite],
+  );
   return (
-    <Table<Posting>
-      columns={columns}
-      data={props.postings}
-      idKey="id"
-      density="balanced"
-      hasHover
-      verticalAlign="middle"
-    />
+    <Table<Posting> columns={columns} data={postings} idKey="id" density="balanced" hasHover verticalAlign="middle" />
   );
 }

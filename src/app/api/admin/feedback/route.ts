@@ -1,4 +1,4 @@
-import { errorResponse, HttpError, requireAdmin, sameOrigin } from "@/lib/auth";
+import { errorResponse, HttpError, PRIVATE_NO_STORE, requireAdmin, sameOrigin } from "@/lib/auth";
 import { adminFeedbackMarkReadSchema } from "@/lib/feedback";
 
 // Marks one feedback row read ({ id }), a page subset ({ ids }), or every unread row ({}).
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     else if (input.data.ids) query = query.in("id", input.data.ids);
     const { error } = await query;
     if (error) throw error;
-    return Response.json({ ok: true });
+    return Response.json({ ok: true }, { headers: PRIVATE_NO_STORE });
   } catch (e) {
     return errorResponse(e);
   }

@@ -10,8 +10,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ToastViewport, useToast } from "@astryxdesign/core/Toast";
-import { Theme } from "@astryxdesign/core/theme";
-import { neutralTheme } from "@astryxdesign/theme-neutral/built";
+import { AppTheme } from "@/components/app-theme";
+import { useThemeMode } from "@/components/theme-mode-provider";
 import { formatDate, isBlocking, type Application, type Filters, type Posting } from "@/lib/domain";
 import { sanitizeFiltersForPostings } from "@/lib/filter-options";
 import { isClosingSoon, isOpenPosting, isUnknownRecruitment } from "@/lib/posting-format";
@@ -26,7 +26,6 @@ import { useBodySearch } from "./use-body-search";
 import { usePostings } from "./use-postings";
 import { usePersonal, type Mode } from "./use-personal";
 import type { Major } from "@/lib/majors";
-import type { ThemeMode } from "@/lib/theme-mode";
 
 // Panels that are not on screen at first load are split out of the list page's initial bundle. The detail and
 // comparison chunks are fetched once the browser is idle so the first open does not wait on the network.
@@ -67,8 +66,6 @@ type Props = {
   initialMajor: Major | null;
   userLabel: string;
   isAdmin: boolean;
-  /** The theme the student picked, from the cookie (the layout already put it on <html>). */
-  initialTheme: ThemeMode;
   /** The server's guess from the request (a phone), so the first HTML already has the folded phone layout. */
   initialNarrow: boolean;
 };
@@ -109,8 +106,6 @@ function sourceLine(mode: Mode, lastChecked: string | undefined): string {
   return `한양대학교 HY-WEP 현장실습 공고 · ${checked} · 평일 09–18시 10분 간격 수집`;
 }
 
-type InnerProps = Props & { theme: ThemeMode; onTheme: (theme: ThemeMode) => void };
-
 function WorkspaceInner({
   mode,
   postings: initialPostings,
@@ -122,9 +117,8 @@ function WorkspaceInner({
   userLabel,
   isAdmin,
   initialNarrow,
-  theme,
-  onTheme,
-}: InnerProps) {
+}: Props) {
+  const { mode: theme, setMode: onTheme } = useThemeMode();
   const { postings, ready, lastCheckedAt, error: loadError } = usePostings(mode, initialPostings);
   usePreloadPanels(ready);
   const { personal, toggleFavorite, recordApplication, deleteApplication } = usePersonal(mode, {
@@ -133,7 +127,13 @@ function WorkspaceInner({
   });
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const textMatchIds = useBodySearch(mode, filters.q);
-  const [compared, setCompared] = useState<string[]>([]);
+  const [compared, setComparedState] = useState<string[]>([]);
+  // The latest selection for event handlers, so they keep one identity and the updater stays free of side effects.
+  const comparedRef = useRef<string[]>(compared);
+  const setCompared = useCallback((next: string[]) => {
+    comparedRef.current = next;
+    setComparedState(next);
+  }, []);
   const [compareOpen, setCompareOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -170,13 +170,9 @@ function WorkspaceInner({
     [ready, postings, filters],
   );
   // Keep ?open=<id> out of the list/side-nav filter object so opening or closing PostingDetail skips re-rendering
-  // the entire postings list behind the modal.
-  const listFilters = useMemo(() => {
-    if (!activeFilters.open) return activeFilters;
-    const { open: _open, ...rest } = activeFilters;
-    void _open;
-    return rest;
-  }, [activeFilters]);
+  // the entire postings list behind the modal. Keyed by content: the object changes only when a list filter does.
+  const listFiltersKey = JSON.stringify({ ...activeFilters, open: undefined });
+  const listFilters = useMemo(() => JSON.parse(listFiltersKey) as Filters, [listFiltersKey]);
   const view = viewOfFilters(listFilters);
   const prevFiltersRef = useRef<Filters>(initialFilters);
   const poppingRef = useRef(false);
@@ -281,18 +277,12 @@ function WorkspaceInner({
   }
   const compare = useCallback(
     (id: string) => {
-      let hitLimit = false;
-      setCompared(prev => {
-        if (prev.includes(id)) return prev.filter(v => v !== id);
-        if (prev.length === MAX_COMPARE) {
-          hitLimit = true;
-          return prev;
-        }
-        return [...prev, id];
-      });
-      if (hitLimit) notify(`공고는 최대 ${MAX_COMPARE}개까지 비교할 수 있어요.`);
+      const prev = comparedRef.current;
+      if (prev.includes(id)) setCompared(prev.filter(v => v !== id));
+      else if (prev.length < MAX_COMPARE) setCompared([...prev, id]);
+      else notify(`공고는 최대 ${MAX_COMPARE}개까지 비교할 수 있어요.`);
     },
-    [notify],
+    [notify, setCompared],
   );
   const comparedCount = compared.length;
   const openCompareModal = useCallback(() => {
@@ -327,7 +317,7 @@ function WorkspaceInner({
     setMobileMenu(false);
   }, []);
   const handleOpenPlanner = useCallback(() => navigate("planner"), [navigate]);
-  const handleResetCompare = useCallback(() => setCompared([]), []);
+  const handleResetCompare = useCallback(() => setCompared([]), [setCompared]);
   const handleOpenCompareDock = useCallback(() => startTransition(() => setCompareOpen(true)), []);
   const handleOpenFeedback = useCallback(() => setFeedbackOpen(true), []);
   const mobileNav = useMemo(
@@ -479,14 +469,13 @@ function WorkspaceInner({
 }
 
 export function Workspace(props: Props) {
-  const [theme, setTheme] = useState<ThemeMode>(props.initialTheme);
   return (
-    <Theme theme={neutralTheme} mode={theme}>
+    <AppTheme>
       <ToastViewport position="topEnd" maxVisible={3}>
         <LayoutProvider initialNarrow={props.initialNarrow}>
-          <WorkspaceInner {...props} theme={theme} onTheme={setTheme} />
+          <WorkspaceInner {...props} />
         </LayoutProvider>
       </ToastViewport>
-    </Theme>
+    </AppTheme>
   );
 }

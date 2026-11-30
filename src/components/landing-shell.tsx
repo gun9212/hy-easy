@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { ArrowUpRight, Moon, Sun } from "lucide-react";
-import { Theme } from "@astryxdesign/core/theme";
-import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import type { ThemeMode } from "@/lib/theme-mode";
+import { AppTheme } from "./app-theme";
 import { LandingPreview } from "./landing-preview";
+import { useThemeMode } from "./theme-mode-provider";
 import { saveThemeMode } from "./workspace/theme-toggle";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -26,21 +25,15 @@ function usePrefersDark(): boolean {
 }
 
 type Props = {
-  initialTheme: ThemeMode;
   initialNarrow: boolean;
   demoEnabled: boolean;
   signIn: React.ReactNode;
 };
 
-export function LandingShell({ initialTheme, initialNarrow, demoEnabled, signIn }: Props) {
-  const [theme, setTheme] = useState<ThemeMode>(initialTheme);
+export function LandingShell({ initialNarrow, demoEnabled, signIn }: Props) {
+  const { mode: theme, setMode: setTheme } = useThemeMode();
   const osDark = usePrefersDark();
   const activeMode: "light" | "dark" = theme === "system" ? (osDark ? "dark" : "light") : theme;
-
-  useEffect(() => {
-    if (theme === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-  }, [theme]);
 
   function chooseTheme(next: "light" | "dark") {
     saveThemeMode(next);
@@ -48,7 +41,7 @@ export function LandingShell({ initialTheme, initialNarrow, demoEnabled, signIn 
   }
 
   return (
-    <Theme theme={neutralTheme} mode={theme}>
+    <AppTheme>
       <main className="landing">
         <header className="landing-header">
           <Link href="/" className="brand">
@@ -92,6 +85,6 @@ export function LandingShell({ initialTheme, initialNarrow, demoEnabled, signIn 
           <Link href="/privacy">개인정보처리방침</Link>
         </footer>
       </main>
-    </Theme>
+    </AppTheme>
   );
 }

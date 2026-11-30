@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { APPLICATION_STATUSES, isBlocking, type Application, type ApplicationStatus } from "@/lib/domain";
 
 export type Mode = "demo" | "live";
@@ -67,56 +67,71 @@ export function usePersonal(mode: Mode, initial: Personal) {
   const [live, setLive] = useState<Personal>(initial);
   const personal = mode === "demo" ? demo : live;
 
-  function update(transform: (prev: Personal) => Personal): void {
-    if (mode === "live") {
-      setLive(transform);
-      return;
-    }
-    const next = transform(parsePersonal(readDemoStorage()));
-    try {
-      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      return;
-    }
-    window.dispatchEvent(new Event(DEMO_CHANGE_EVENT));
-  }
+  // The latest data for the callbacks below, so they keep one identity across renders.
+  const personalRef = useRef(personal);
+  useLayoutEffect(() => {
+    personalRef.current = personal;
+  }, [personal]);
 
-  async function toggleFavorite(postingId: string): Promise<void> {
-    const saved = personal.favoriteIds.includes(postingId);
-    if (mode === "live") await requestJson(`/api/favorites/${postingId}`, saved ? "DELETE" : "POST");
-    update(prev => {
-      const favoriteIds = saved
-        ? prev.favoriteIds.filter(id => id !== postingId)
-        : prev.favoriteIds.includes(postingId)
-          ? prev.favoriteIds
-          : [...prev.favoriteIds, postingId];
-      return { ...prev, favoriteIds };
-    });
-  }
+  const update = useCallback(
+    (transform: (prev: Personal) => Personal): void => {
+      if (mode === "live") {
+        setLive(transform);
+        return;
+      }
+      const next = transform(parsePersonal(readDemoStorage()));
+      try {
+        localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        return;
+      }
+      window.dispatchEvent(new Event(DEMO_CHANGE_EVENT));
+    },
+    [mode],
+  );
 
-  async function recordApplication(postingId: string, status: ApplicationStatus, confirmed: boolean): Promise<void> {
-    if (status === "rejected" && !confirmed) throw new Error("HY-WEP 탈락 처리 완료 확인란을 선택해 주세요.");
-    const otherActive = personal.applications.some(a => a.postingId !== postingId && isBlocking(a.status));
-    if (otherActive && isBlocking(status))
-      throw new Error("진행 중인 지원의 HY-WEP 탈락 처리 완료를 먼저 기록해 주세요.");
-    if (mode === "live") await requestJson("/api/applications", "POST", { postingId, status, confirmed });
-    update(prev => {
-      const existing = prev.applications.find(a => a.postingId === postingId);
-      const updated: Application = {
-        id: existing?.id ?? crypto.randomUUID(),
-        postingId,
-        status,
-        updatedAt: new Date().toISOString(),
-      };
-      return { ...prev, applications: [updated, ...prev.applications.filter(a => a.postingId !== postingId)] };
-    });
-  }
+  const toggleFavorite = useCallback(
+    async (postingId: string): Promise<void> => {
+      const saved = personalRef.current.favoriteIds.includes(postingId);
+      if (mode === "live") await requestJson(`/api/favorites/${postingId}`, saved ? "DELETE" : "POST");
+      update(prev => {
+        const favoriteIds = saved
+          ? prev.favoriteIds.filter(id => id !== postingId)
+          : prev.favoriteIds.includes(postingId)
+            ? prev.favoriteIds
+            : [...prev.favoriteIds, postingId];
+        return { ...prev, favoriteIds };
+      });
+    },
+    [mode, update],
+  );
 
-  async function deleteApplication(postingId: string): Promise<void> {
-    if (mode === "live")
-      await requestJson(`/api/applications/${postingId}`, "DELETE", undefined, "삭제하지 못했습니다.");
-    update(prev => ({ ...prev, applications: prev.applications.filter(a => a.postingId !== postingId) }));
-  }
+  const recordApplication = useCallback(
+    async (postingId: string, status: ApplicationStatus, confirmed: boolean): Promise<void> => {
+      if (status === "rejected" && !confirmed) throw new Error("HY-WEP 탈락 처리 완료 확인란을 선택해 주세요.");
+      const otherActive = personalRef.current.applications.some(a => a.postingId !== postingId && isBlocking(a.status));
+      if (otherActive && isBlocking(status))
+        throw new Error("진행 중인 지원의 HY-WEP 탈락 처리 완료를 먼저 기록해 주세요.");
+      if (mode === "live") await requestJson("/api/applications", "POST", { postingId, status, confirmed });
+      const id = crypto.randomUUID();
+      const updatedAt = new Date().toISOString();
+      update(prev => {
+        const existing = prev.applications.find(a => a.postingId === postingId);
+        const updated: Application = { id: existing?.id ?? id, postingId, status, updatedAt };
+        return { ...prev, applications: [updated, ...prev.applications.filter(a => a.postingId !== postingId)] };
+      });
+    },
+    [mode, update],
+  );
+
+  const deleteApplication = useCallback(
+    async (postingId: string): Promise<void> => {
+      if (mode === "live")
+        await requestJson(`/api/applications/${postingId}`, "DELETE", undefined, "삭제하지 못했습니다.");
+      update(prev => ({ ...prev, applications: prev.applications.filter(a => a.postingId !== postingId) }));
+    },
+    [mode, update],
+  );
 
   return { personal, toggleFavorite, recordApplication, deleteApplication };
 }

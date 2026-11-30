@@ -1,6 +1,6 @@
-import { z } from "zod";
 import { requireUser, sameOrigin, errorResponse, HttpError } from "@/lib/auth";
 import { isMajor } from "@/lib/majors";
+import { z } from "@/lib/zod";
 
 // Saves the student's major (one Seoul-campus major, or null to clear) in their own auth user metadata.
 export async function POST(request: Request) {

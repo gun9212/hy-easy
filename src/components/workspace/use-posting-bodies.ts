@@ -5,16 +5,37 @@ import type { Posting } from "@/lib/domain";
 
 // Full postings (with source texts) for the detail and comparison screens. The synced list leaves the texts out
 // (see posting-body.ts), so they are fetched per posting on open and kept in memory only, never in IndexedDB.
-// A full page load (including logout) clears them.
+// A full page load clears them, and so does clearBrowserPostings (logout, or access denied).
 
 const loaded = new Map<string, Posting>();
 const inflight = new Map<string, Promise<Posting>>();
+/** Raised by every clear, so a reply that was already on its way is dropped instead of refilling the memory. */
+let generation = 0;
+
+export function clearLoadedPostingBodies(): void {
+  generation += 1;
+  loaded.clear();
+  inflight.clear();
+}
 
 /** A posting's version: a changed source text gets a new changedAt, so an older full copy is not reused. */
 const keyOf = (p: Posting) => `${p.id}|${p.changedAt ?? p.updatedAt}`;
 
+/** Live fields come from the list, which the open tab keeps current without a new version key. */
+function withLiveFields(full: Posting, p: Posting): Posting {
+  if (full.applicants === p.applicants && full.lastCheckedAt === p.lastCheckedAt) return full;
+  return { ...full, applicants: p.applicants, lastCheckedAt: p.lastCheckedAt };
+}
+
+/** The posting with its source texts if they are loaded, else the list copy as it is. */
+export function resolvePostingBody(p: Posting): Posting {
+  const full = p.bodyOmitted ? loaded.get(keyOf(p)) : undefined;
+  return full ? withLiveFields(full, p) : p;
+}
+
 async function fetchFull(id: string): Promise<Posting> {
   const response = await fetch(`/api/postings/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (response.status === 401 || response.status === 403) clearLoadedPostingBodies();
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok || !data || (data as Posting).id !== id) {
     throw new Error((data as { error?: string } | null)?.error ?? "공고 원문을 불러오지 못했습니다.");
@@ -26,22 +47,24 @@ async function fetchFull(id: string): Promise<Posting> {
 export function loadPostingBody(p: Posting): Promise<Posting> {
   if (!p.bodyOmitted) return Promise.resolve(p);
   const key = keyOf(p);
-  const done = loaded.get(key);
-  if (done) return Promise.resolve(done);
+  if (loaded.has(key)) return Promise.resolve(resolvePostingBody(p));
   let pending = inflight.get(key);
   if (!pending) {
+    const startedIn = generation;
     pending = fetchFull(p.id)
       .then(full => {
-        // Live fields come from the list, which the open tab keeps current.
-        const merged = { ...full, applicants: p.applicants, lastCheckedAt: p.lastCheckedAt };
-        delete merged.bodyOmitted;
-        loaded.set(key, merged);
-        return merged;
+        if (startedIn !== generation) throw new Error("공고 원문을 불러오지 못했습니다.");
+        const body = { ...full };
+        delete body.bodyOmitted;
+        loaded.set(key, body);
+        return body;
       })
-      .finally(() => inflight.delete(key));
+      .finally(() => {
+        if (startedIn === generation) inflight.delete(key);
+      });
     inflight.set(key, pending);
   }
-  return pending;
+  return pending.then(full => withLiveFields(full, p));
 }
 
 export type BodiesState = {
@@ -59,7 +82,7 @@ export function usePostingBodies(postings: Posting[]): BodiesState {
   const keys = postings.map(keyOf).join(",");
   /** Which request a failure belongs to: a later posting set or a retry starts as loading again. */
   const tag = `${keys}#${attempt}`;
-  const resolved = postings.map(p => (p.bodyOmitted ? (loaded.get(keyOf(p)) ?? p) : p));
+  const resolved = postings.map(resolvePostingBody);
   const missing = resolved.some(p => p.bodyOmitted);
 
   useEffect(() => {

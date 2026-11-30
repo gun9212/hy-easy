@@ -53,11 +53,9 @@ export function LandingPreview({
   const detail = detailId ? (PREVIEW_POSTINGS.find(p => p.id === detailId) ?? null) : null;
 
   function toggleCompare(id: string) {
-    setCompared(prev => {
-      const next = prev.includes(id) ? prev.filter(v => v !== id) : [...prev, id];
-      if (next.length === 0) setMode("list");
-      return next;
-    });
+    const next = compared.includes(id) ? compared.filter(v => v !== id) : [...compared, id];
+    setCompared(next);
+    if (next.length === 0) setMode("list");
   }
 
   function toggleFavorite(id: string) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requestOrigin } from "@/lib/auth";
-import { isSchoolUser } from "@/lib/auth-policy";
+import { checkSignIn } from "@/lib/auth-policy";
 import {
   CALLBACK_PATH,
   OAUTH_COOKIE_PATH,
@@ -51,17 +51,15 @@ export async function GET(request: Request) {
   }
 
   const db = await serverClient();
-  const { error } = await db.auth.signInWithIdToken({ provider: "google", token: body.id_token, nonce });
+  const { data, error } = await db.auth.signInWithIdToken({ provider: "google", token: body.id_token, nonce });
   if (error) {
     console.error("google id token sign-in failed", { status: error.status, code: error.code });
     return done("/login?error=oauth");
   }
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!isSchoolUser(user)) {
+  const access = await checkSignIn(db.auth, data.user);
+  if (access !== "school") {
     await db.auth.signOut();
-    return done("/login?error=school");
+    return done(access === "denied" ? "/login?error=school" : "/login?error=oauth");
   }
   return done("/postings");
 }

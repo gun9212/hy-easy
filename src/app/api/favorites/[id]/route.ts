@@ -1,5 +1,6 @@
-import { z } from "zod";
-import { requireUser, sameOrigin, errorResponse, HttpError } from "@/lib/auth";
+import { requireUser, sameOrigin, errorResponse, FOREIGN_KEY_VIOLATION, HttpError, PRIVATE_NO_STORE } from "@/lib/auth";
+import { z } from "@/lib/zod";
+
 async function mutate(request: Request, params: Promise<{ id: string }>, remove: boolean) {
   try {
     sameOrigin(request);
@@ -9,8 +10,9 @@ async function mutate(request: Request, params: Promise<{ id: string }>, remove:
     const result = remove
       ? await db.from("favorites").delete().eq("user_id", user.id).eq("posting_id", parsed.data)
       : await db.from("favorites").upsert({ user_id: user.id, posting_id: parsed.data }, { ignoreDuplicates: true });
+    if (result.error?.code === FOREIGN_KEY_VIOLATION) throw new HttpError(404, "공고를 찾을 수 없습니다.");
     if (result.error) throw result.error;
-    return Response.json({ ok: true });
+    return Response.json({ ok: true }, { headers: PRIVATE_NO_STORE });
   } catch (e) {
     return errorResponse(e);
   }

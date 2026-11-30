@@ -67,8 +67,3 @@ export async function loadPostings(db: SupabaseClient, pageSize = POSTING_PAGE_S
   }
   throw new Error(`Posting read exceeded ${MAX_POSTING_PAGES} pages before reaching the end`);
 }
-
-export async function loadWorkspace(db: SupabaseClient, userId: string) {
-  const [postings, personal] = await Promise.all([loadPostings(db), loadPersonal(db, userId)]);
-  return { postings, ...personal };
-}

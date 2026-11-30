@@ -15,6 +15,22 @@ export function isSchoolUser(user: SchoolUser | null): boolean {
   );
 }
 
+type UserLookup = { getUser(): Promise<{ data: { user: SchoolUser | null }; error: unknown }> };
+/**
+ * Sign-in check on the user the token exchange returned. That reply can miss a Google identity linked during this very
+ * sign-in (Supabase Auth saves it without adding it to the reply), so a user who does not pass is looked up once more.
+ * A failed lookup is "unavailable", never "denied": an outage must not turn a student away as a non-school account.
+ */
+export async function checkSignIn(
+  auth: UserLookup,
+  user: SchoolUser | null,
+): Promise<"school" | "denied" | "unavailable"> {
+  if (isSchoolUser(user)) return "school";
+  const { data, error } = await auth.getUser();
+  if (error) return "unavailable";
+  return isSchoolUser(data.user) ? "school" : "denied";
+}
+
 /** The signed access-token claims requireUser reads (verified locally against the project's ES256 key). */
 export type SchoolClaims = {
   sub?: string;
