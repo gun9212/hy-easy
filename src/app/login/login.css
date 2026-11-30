@@ -348,6 +348,12 @@
   }
 }
 
+/* Dialogs open inside the preview and would inherit its pointer-events: none. Opened with the keyboard while it is
+   blurred, a dialog would then ignore the mouse. */
+.landing-preview dialog {
+  pointer-events: auto;
+}
+
 /* The peeking preview starts blurred and sharpens over the first 16rem of page scroll. Browsers without scroll-driven
    animations and reduced-motion users get it sharp. */
 @keyframes preview-reveal {
