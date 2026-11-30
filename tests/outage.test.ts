@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
+import type { Posting } from "../src/lib/domain";
 import { performLogout } from "../src/lib/auth-cookies";
 import { pickCachedPosting, POSTING_CACHE_VERSION } from "../src/lib/posting-cache-fields";
 import { buildSync, parseSyncResponse, SyncHttpError } from "../src/lib/posting-sync";
@@ -155,8 +156,23 @@ test("a sync reply is checked, but one odd posting field does not reject the lis
   assert.equal(parseSyncResponse(good), good);
   const odd = { ...good, postings: [{ ...samplePostings[0], title: null }] };
   assert.equal(parseSyncResponse(odd), odd);
-  for (const bad of [null, "x", {}, { ...good, live: null }, { ...good, postings: [null] }, { ...good, live: [null] }])
+  for (const bad of [null, "x", {}, { ...good, live: null }, { ...good, postings: [null] }])
     assert.equal(parseSyncResponse(bad), null);
+
+  for (const row of [
+    ["a", 3, "2026-11-30T00:00:00Z"],
+    ["a", null],
+    ["a", 0, null],
+  ])
+    assert.ok(parseSyncResponse({ ...good, live: [row] }), JSON.stringify(row));
+  for (const row of [null, [], ["a"], [1, 3], ["a", "3"], ["a", {}], ["a", 3, 5], ["a", 3, {}]])
+    assert.equal(parseSyncResponse({ ...good, live: [row] }), null, JSON.stringify(row));
+
+  // A posting without these values becomes nulls in JSON, and must still pass.
+  const bare = { ...samplePostings[0], applicants: undefined, lastCheckedAt: undefined } as unknown as Posting;
+  const overTheWire: unknown = JSON.parse(JSON.stringify(buildSync([bare], null)));
+  assert.deepEqual((overTheWire as { live: unknown }).live, [[bare.id, null, null]]);
+  assert.ok(parseSyncResponse({ ...(overTheWire as object), lastCheckedAt: null }));
 });
 
 test("a stored copy with a broken posting is not used, and every copy the app writes is", () => {

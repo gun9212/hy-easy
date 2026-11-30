@@ -30,6 +30,17 @@ export function isStoredPosting(value: unknown): value is Posting {
   return [p.stipend, p.deadline].every(v => typeof v === "object" && v !== null) && Array.isArray(p.events);
 }
 
+/** mergeSync writes these values into the list. JSON turns a missing check time into null, which keeps the old one. */
+function isLiveRow(row: unknown): boolean {
+  if (!Array.isArray(row)) return false;
+  const [id, applicants, lastCheckedAt] = row as unknown[];
+  return (
+    typeof id === "string" &&
+    (applicants === null || typeof applicants === "number") &&
+    (lastCheckedAt === undefined || lastCheckedAt === null || typeof lastCheckedAt === "string")
+  );
+}
+
 /**
  * The sync reply, or null if it is not one (a cut-off body, or a page from something in between). Postings only need
  * an id here: one odd field in one posting must not stop the list for everyone.
@@ -43,7 +54,7 @@ export function parseSyncResponse(value: unknown): SyncResponse | null {
     Array.isArray(reply.postings) &&
     reply.postings.every(hasId) &&
     Array.isArray(reply.live) &&
-    reply.live.every(row => Array.isArray(row) && typeof row[0] === "string") &&
+    reply.live.every(isLiveRow) &&
     textOrNull(reply.syncedAt) &&
     textOrNull(reply.lastCheckedAt);
   return valid ? (value as SyncResponse) : null;
