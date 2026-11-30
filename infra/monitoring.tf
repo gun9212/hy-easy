@@ -113,6 +113,8 @@ resource "google_monitoring_alert_policy" "collector_failing" {
     content   = <<-EOT
       HY-Easy 수집기가 연속으로 실패하거나 공고 상세 조회 오류가 반복되고 있습니다. https://hy-easy.vercel.app/admin 의 "최근 수집 실행"에서 오류 코드를 확인하세요.
       - LOGIN_FAILED / LOGIN_BLOCKED / SESSION_EXPIRED: 포털 비밀번호가 바뀌었는지 확인하고 Secret Manager 값을 갱신합니다(scripts/push-secrets.sh).
+      - HYWEP_UNAVAILABLE: HY-WEP에 접속하지 못했거나 서버 오류가 났습니다. 비밀번호 실패로 세지 않으며 다음 수집 때 다시 시도합니다. 계속되면 HY-WEP 접속 상태를 확인합니다.
+      - PORTAL_LOGIN_UNAVAILABLE: 포털 로그인 화면을 열거나 입력하지 못해 비밀번호를 제출하지 않았습니다. 포털이 잠시 멈췄거나 로그인 화면이 바뀌었을 수 있으니 collection_failed 항목의 reason 코드를 확인합니다.
       - COLLECTION_FAILED: HY-WEP 화면 구조가 바뀌었을 수 있습니다. Cloud Run 작업 로그의 collection_failed 항목에서 errorCode와 reason 코드만 개발자에게 전달하세요(예외 원문은 공유하지 마세요).
       - DETAIL_READ_FAILED: 정상적인 시간 분할(CHECKPOINT_SAVED)이 아니라 공고 상세 화면 읽기가 반복 실패하고 있습니다. Cloud Run 작업 로그의 detail_read_failed 항목에서 errorCode와 reason 코드를 확인하세요.
     EOT

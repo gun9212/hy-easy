@@ -1,6 +1,6 @@
 // Maps collector and probe errors to fixed diagnostic codes so raw Playwright or SDK exceptions
 // (which can include form input values such as portal credentials) are never written to logs or shared in alerts.
-import { SessionExpired } from "./adapter";
+import { HywepUnavailable, SessionExpired } from "./adapter";
 import { LoginBlocked, LoginFailed } from "./portal-login";
 
 const KNOWN_ERROR_CODES = new Set([
@@ -41,6 +41,7 @@ export function safeCollectorErrorCode(error: unknown, fallback = "COLLECTION_FA
   if (error instanceof LoginBlocked) return "LOGIN_BLOCKED";
   if (error instanceof LoginFailed) return `LOGIN_FAILED:${error.reason}`;
   if (error instanceof SessionExpired) return "SESSION_EXPIRED";
+  if (error instanceof HywepUnavailable) return "HYWEP_UNAVAILABLE";
   if (error instanceof Error) {
     const message = error.message;
     if (KNOWN_ERROR_CODES.has(message) || ATTACHMENT_HTTP_CODE.test(message)) return message;

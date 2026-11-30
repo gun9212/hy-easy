@@ -17,6 +17,8 @@ import { recordClassificationCall } from "../src/lib/classification-ledger";
 import type { Posting, PostingAttachment } from "../src/lib/domain";
 import {
   dismissDialogs,
+  HywepUnavailable,
+  openHywep,
   parseScheduleOverride,
   readAttachment,
   readDetail,
@@ -194,7 +196,7 @@ try {
     } else if (state.queue.length) {
       const url = sourceUrl(state.queue[0]);
       if (state.seenPages.includes(url)) throw new Error("PAGINATION_LOOP");
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+      await openHywep(page, url);
       const result = await readListPage(page, selectors);
       state.seenPages.push(url);
       state.queue = [...(result.nextUrl ? [result.nextUrl] : []), ...state.queue.slice(1)];
@@ -223,7 +225,7 @@ try {
       state.pending = plan.detail.map(d => d.row);
     } else if (!state.schedulesLoaded) {
       // The list page shows one card per open term (schedule); each term is paged separately.
-      await page.goto(startUrl, { waitUntil: "domcontentloaded", timeout: 25_000 });
+      await openHywep(page, startUrl);
       state.queue = await readScheduleUrls(page, selectors, parseScheduleOverride(process.env.HYWEP_SCHEDULES));
       state.schedulesLoaded = true;
     } else break;
@@ -360,9 +362,13 @@ try {
     status = "session_expired";
     errorCode = "LOGIN_BLOCKED";
     reason = "LOGIN_BLOCKED";
-  } else if (e instanceof LoginFailed) {
+  } else if (e instanceof LoginFailed && !e.credentialsSubmitted) {
     // Only a submitted password counts: an unreachable portal or form-fill failure must not lock out correct credentials.
-    if (credentials && e.credentialsSubmitted) {
+    status = "failed";
+    errorCode = "PORTAL_LOGIN_UNAVAILABLE";
+    reason = e.reason;
+  } else if (e instanceof LoginFailed) {
+    if (credentials) {
       const nextGuard = recordLoginFailure(loginGuard, credentials);
       // Supabase reports write errors in the result instead of rejecting, so check both.
       const saved = await Promise.resolve(
@@ -380,6 +386,10 @@ try {
     status = "session_expired";
     errorCode = "SESSION_EXPIRED";
     reason = "SESSION_EXPIRED";
+  } else if (e instanceof HywepUnavailable) {
+    status = "failed";
+    errorCode = "HYWEP_UNAVAILABLE";
+    reason = "HYWEP_UNAVAILABLE";
   } else {
     status = "failed";
     errorCode = "COLLECTION_FAILED";

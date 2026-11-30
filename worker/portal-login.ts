@@ -2,9 +2,9 @@
 // Form structure measured on 2026-11-10. Credentials come only from the environment
 // (HYWEP_ID / HYWEP_PW: .env.local locally, Secret Manager in the cloud) and are never logged.
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import type { Page } from "playwright";
+import type { Page, Request, Response } from "playwright";
 import { z } from "zod";
-import { SessionExpired, sourceUrl, type Selectors } from "./adapter";
+import { HywepUnavailable, openHywep, SessionExpired, sourceUrl, type Selectors } from "./adapter";
 
 const HYWEP_INDEX = "https://hywep.hanyang.ac.kr/index.do";
 const PORTAL_LOGIN = /^https:\/\/api\.hanyang\.ac\.kr\/oauth\/login/;
@@ -24,7 +24,6 @@ export type LoginFailureReason =
   | "PORTAL_NOT_REACHED"
   | "PORTAL_FORM_FILL_FAILED"
   | "PORTAL_REJECTED_OR_TIMEOUT"
-  | "POST_LOGIN_NAVIGATION_FAILED"
   | "NOT_AUTHENTICATED_AFTER_LOGIN";
 
 export class LoginFailed extends Error {
@@ -104,11 +103,43 @@ async function isAuthenticated(page: Page, s: Selectors): Promise<boolean> {
   return (await page.locator(s.authenticated).count()) > 0;
 }
 
-/** Logs in with the operator's portal account. Throws LoginFailed without revealing input values. */
-export async function loginWithPassword(page: Page, credentials: Credentials): Promise<void> {
-  await page.goto(HYWEP_INDEX, { waitUntil: "domcontentloaded", timeout: LOGIN_TIMEOUT_MS }).catch(() => {
-    throw new LoginFailed("PORTAL_NOT_REACHED", false);
-  });
+/**
+ * Follows where the sign-in goes after the password is submitted. Only the latest main-frame request counts: a
+ * redirect that passes through HY-WEP and ends on the portal again is a rejection, not a HY-WEP outage.
+ */
+function watchReturn(page: Page) {
+  let latest: Request | null = null;
+  let serverError = false;
+  const isMainNavigation = (request: Request) => request.isNavigationRequest() && request.frame() === page.mainFrame();
+  const onRequest = (request: Request) => {
+    if (!isMainNavigation(request)) return;
+    latest = request;
+    serverError = false;
+  };
+  const onResponse = (response: Response) => {
+    if (response.request() === latest) serverError = response.status() >= 500;
+  };
+  page.on("request", onRequest);
+  page.on("response", onResponse);
+  return {
+    /** The portal sent the browser back to HY-WEP, whether or not HY-WEP answered. */
+    returned: () => latest !== null && HYWEP_PAGE.test(latest.url()),
+    serverError: () => serverError,
+    stop: () => {
+      page.off("request", onRequest);
+      page.off("response", onResponse);
+    },
+  };
+}
+
+/**
+ * Logs in with the operator's portal account. Throws LoginFailed without revealing input values, or HywepUnavailable
+ * when HY-WEP is down. A submit that stays on the portal counts as a rejected password even if it only timed out:
+ * the rejection page is not known, and submitting a wrong password on every run could lock the account.
+ * Returns whether HY-WEP answered the return from the portal without a server error.
+ */
+export async function loginWithPassword(page: Page, credentials: Credentials): Promise<boolean> {
+  await openHywep(page, HYWEP_INDEX, LOGIN_TIMEOUT_MS);
   await Promise.all([
     page.waitForURL(PORTAL_LOGIN, { timeout: LOGIN_TIMEOUT_MS }),
     page.evaluate(STUDENT_LOGIN_SCRIPT),
@@ -129,12 +160,19 @@ export async function loginWithPassword(page: Page, credentials: Credentials): P
     .catch(() => {
       throw new LoginFailed("PORTAL_FORM_FILL_FAILED", false);
     });
-  await Promise.all([
-    page.waitForURL(HYWEP_PAGE, { timeout: LOGIN_TIMEOUT_MS }),
-    page.locator(PORTAL_FORM.submit).click(),
-  ]).catch(() => {
-    throw new LoginFailed("PORTAL_REJECTED_OR_TIMEOUT");
-  });
+  const back = watchReturn(page);
+  try {
+    await Promise.all([
+      page.waitForURL(HYWEP_PAGE, { timeout: LOGIN_TIMEOUT_MS }),
+      page.locator(PORTAL_FORM.submit).click(),
+    ]).catch(() => {
+      if (back.returned()) throw new HywepUnavailable();
+      throw new LoginFailed("PORTAL_REJECTED_OR_TIMEOUT");
+    });
+    return !back.serverError();
+  } finally {
+    back.stop();
+  }
 }
 
 /**
@@ -148,14 +186,15 @@ export async function ensureSession(
   credentials: Credentials | null,
 ): Promise<SessionResult> {
   const url = sourceUrl(listUrl);
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: LOGIN_TIMEOUT_MS });
+  // During an outage the sign-in marker is missing too, so check the response before submitting the password.
+  await openHywep(page, url, LOGIN_TIMEOUT_MS);
   if (await isAuthenticated(page, s)) return "reused";
   if (!credentials) throw new SessionExpired();
 
-  await loginWithPassword(page, credentials);
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: LOGIN_TIMEOUT_MS }).catch(() => {
-    throw new LoginFailed("POST_LOGIN_NAVIGATION_FAILED", false);
-  });
-  if (!(await isAuthenticated(page, s))) throw new LoginFailed("NOT_AUTHENTICATED_AFTER_LOGIN");
-  return "logged_in";
+  const returnedCleanly = await loginWithPassword(page, credentials);
+  await openHywep(page, url, LOGIN_TIMEOUT_MS);
+  if (await isAuthenticated(page, s)) return "logged_in";
+  // HY-WEP failed while it was creating the session.
+  if (!returnedCleanly) throw new HywepUnavailable();
+  throw new LoginFailed("NOT_AUTHENTICATED_AFTER_LOGIN");
 }
