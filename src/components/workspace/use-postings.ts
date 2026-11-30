@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import type { Posting } from "@/lib/domain";
 import {
   applyPostingSyncOutcome,
+  parseSyncResponse,
   syncBrowserPostings,
   SyncHttpError,
   type PostingsViewState,
   type SyncResponse,
 } from "@/lib/posting-sync";
+import { sendRequest, UserError } from "@/lib/user-error";
 import { clearBrowserPostings } from "./clear-postings";
 import { readStoredPostings, writeStoredPostings } from "./posting-store";
 import type { Mode } from "./use-personal";
@@ -21,7 +23,7 @@ const MIN_REFRESH_GAP_MS = 60_000;
 export type PostingsState = PostingsViewState;
 
 async function fetchSync(since: string | null): Promise<SyncResponse> {
-  const response = await fetch(`/api/postings/sync${since ? `?since=${encodeURIComponent(since)}` : ""}`, {
+  const response = await sendRequest(`/api/postings/sync${since ? `?since=${encodeURIComponent(since)}` : ""}`, {
     cache: "no-store",
   });
   const data: unknown = await response.json().catch(() => null);
@@ -31,7 +33,9 @@ async function fetchSync(since: string | null): Promise<SyncResponse> {
       (data as { error?: string } | null)?.error ?? "공고를 불러오지 못했습니다.",
     );
   }
-  return data as SyncResponse;
+  const reply = parseSyncResponse(data);
+  if (!reply) throw new UserError("공고 목록을 제대로 받지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  return reply;
 }
 
 /**

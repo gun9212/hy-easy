@@ -16,19 +16,26 @@ import type { Posting } from "@/lib/domain";
 import { DEMO_NOW, samplePostings } from "@/lib/sample";
 import { LayoutProvider } from "./workspace/layout-context";
 import { PostingResults } from "./workspace/posting-results";
+import { DialogFailed, PanelFailed, recoverable } from "./workspace/recoverable-panel";
 
 // Loaded on first open so /login does not ship detail/comparison code before the user interacts with them.
-const ComparisonTable = dynamic(() => import("./workspace/comparison").then(mod => mod.ComparisonTable), {
-  ssr: false,
-  loading: () => (
-    <Text type="supporting" role="status">
-      비교 표를 불러오는 중…
-    </Text>
-  ),
-});
-const PostingDetail = dynamic(() => import("./workspace/posting-detail").then(mod => mod.PostingDetail), {
-  ssr: false,
-});
+const ComparisonTable = recoverable(
+  dynamic(() => import("./workspace/comparison").then(mod => mod.ComparisonTable), {
+    ssr: false,
+    loading: () => (
+      <Text type="supporting" role="status">
+        비교 표를 불러오는 중…
+      </Text>
+    ),
+  }),
+  () => import("./workspace/comparison").then(mod => mod.ComparisonTable),
+  (_props, retry) => <PanelFailed retry={retry} />,
+);
+const PostingDetail = recoverable(
+  dynamic(() => import("./workspace/posting-detail").then(mod => mod.PostingDetail), { ssr: false }),
+  () => import("./workspace/posting-detail").then(mod => mod.PostingDetail),
+  ({ close }, retry) => <DialogFailed retry={retry} close={close} />,
+);
 
 const PREVIEW_NOW = new Date(DEMO_NOW);
 // Four fictional postings (A사–D사) sorted by deadline, matching the workspace's default view.

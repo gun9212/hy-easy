@@ -8,10 +8,16 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { useIsNarrow } from "./layout-context";
 import { PostingCards } from "./posting-cards";
 import type { RowProps } from "./posting-row-parts";
+import { recoverable } from "./recoverable-panel";
 
 // Split out @astryxdesign/core/Table (~220 KB Brotli) so phone requests (where narrow is true on SSR) never ship or
-// parse the desktop table bundle on /login, while desktop SSR still renders it inline.
-const PostingsTable = dynamic(() => import("./postings-table").then(mod => mod.PostingsTable));
+// parse the desktop table bundle on /login, while desktop SSR still renders it inline. If the table fails, the cards
+// show the same postings.
+const PostingsTable = recoverable<RowProps>(
+  dynamic(() => import("./postings-table").then(mod => mod.PostingsTable)),
+  () => import("./postings-table").then(mod => mod.PostingsTable),
+  props => <PostingCards {...props} />,
+);
 
 const FIRST_PAGE = 20;
 const MORE_STEP = 50;

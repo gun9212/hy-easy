@@ -3,6 +3,7 @@
 // (private mode) or broken, the page simply loads the full list as if this were the first visit.
 import type { Posting } from "@/lib/domain";
 import { pickCachedPosting, POSTING_CACHE_VERSION } from "@/lib/posting-cache-fields";
+import { isStoredPosting } from "@/lib/posting-sync";
 
 const DB_NAME = "hy-easy";
 const STORE = "cache";
@@ -86,10 +87,15 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   }
 }
 
-function isRecord(value: unknown): value is Record {
+/** One broken posting rejects the whole copy, so the next sync loads the full list and replaces it. */
+export function isRecord(value: unknown): value is Record {
   const v = value as Partial<Record> | null;
   return Boolean(
-    v && v.version === POSTING_CACHE_VERSION && typeof v.syncedAt === "string" && Array.isArray(v.postings),
+    v &&
+      v.version === POSTING_CACHE_VERSION &&
+      typeof v.syncedAt === "string" &&
+      Array.isArray(v.postings) &&
+      v.postings.every(isStoredPosting),
   );
 }
 

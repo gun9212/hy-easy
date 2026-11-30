@@ -8,6 +8,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { FEEDBACK_MAX_CHARS } from "@/lib/feedback";
 import { Modal } from "./modal";
 import type { Mode } from "./use-personal";
+import { sendRequest, UserError, userMessage } from "@/lib/user-error";
 
 type Props = { mode: Mode; close: () => void; onSent: () => void };
 
@@ -34,17 +35,17 @@ export function FeedbackDialog({ mode, close, onSent }: Props) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/feedback", {
+      const response = await sendRequest("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, page: window.location.pathname }),
       });
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
-      if (!response.ok) throw new Error(data?.error ?? "피드백을 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
+      if (!response.ok) throw new UserError(data?.error ?? "피드백을 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
       onSent();
       close();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "피드백을 보내지 못했어요.");
+      setError(userMessage(e, "피드백을 보내지 못했어요."));
       setBusy(false);
     }
   }

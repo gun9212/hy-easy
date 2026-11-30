@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isSchoolClaims } from "./auth-policy";
 import { isConfigured, serverClient } from "./supabase/server";
+import { checkSession } from "./supabase/session";
 
 export class HttpError extends Error {
   constructor(
@@ -8,6 +9,12 @@ export class HttpError extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+/** The auth server could not answer. The student may still be signed in, so nothing is cleared or redirected. */
+export class AuthUnavailable extends HttpError {
+  constructor() {
+    super(503, "로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
 }
 /** For every response that depends on the signed-in user, even when src/proxy.ts did not run. */
@@ -23,9 +30,10 @@ export type SessionUser = { id: string; email: string; user_metadata: Record<str
 export async function requireUser() {
   if (!isConfigured()) throw new HttpError(503, "Supabase 프로젝트가 연결되지 않았습니다.");
   const db = await serverClient();
-  const { data, error } = await db.auth.getClaims();
-  const claims = data?.claims;
-  if (error || !claims?.sub) throw new HttpError(401, "로그인이 필요합니다.");
+  const session = await checkSession(db.auth);
+  if (session.status === "unavailable") throw new AuthUnavailable();
+  if (session.status === "signed-out") throw new HttpError(401, "로그인이 필요합니다.");
+  const { claims } = session;
   if (!isSchoolClaims(claims)) throw new HttpError(403, "인증된 한양대 Google 계정으로 로그인해 주세요.");
   const user: SessionUser = { id: claims.sub, email: claims.email ?? "", user_metadata: claims.user_metadata ?? {} };
   return { db, user };

@@ -3,6 +3,7 @@
 // that tells the browser which postings are gone.
 import type { Posting } from "./domain";
 import { toListPosting } from "./posting-body";
+import { UserError, userMessage } from "./user-error";
 
 /** Changes are re-sent from a little before the browser's copy, so a write racing the last sync is not missed. */
 export const SYNC_OVERLAP_MS = 5 * 60_000;
@@ -18,6 +19,35 @@ export type SyncResponse = {
   syncedAt: string | null;
   lastCheckedAt: string | null;
 };
+
+const hasId = (value: unknown): value is { id: string } =>
+  typeof value === "object" && value !== null && typeof (value as { id?: unknown }).id === "string";
+
+/** Whether a stored posting is intact: every copy pickCachedPosting writes has these fields. */
+export function isStoredPosting(value: unknown): value is Posting {
+  if (!hasId(value)) return false;
+  const p = value as { [K in keyof Posting]?: unknown };
+  return [p.stipend, p.deadline].every(v => typeof v === "object" && v !== null) && Array.isArray(p.events);
+}
+
+/**
+ * The sync reply, or null if it is not one (a cut-off body, or a page from something in between). Postings only need
+ * an id here: one odd field in one posting must not stop the list for everyone.
+ */
+export function parseSyncResponse(value: unknown): SyncResponse | null {
+  if (!value || typeof value !== "object") return null;
+  const reply = value as { [K in keyof SyncResponse]?: unknown };
+  const textOrNull = (v: unknown) => v === null || typeof v === "string";
+  const valid =
+    typeof reply.full === "boolean" &&
+    Array.isArray(reply.postings) &&
+    reply.postings.every(hasId) &&
+    Array.isArray(reply.live) &&
+    reply.live.every(row => Array.isArray(row) && typeof row[0] === "string") &&
+    textOrNull(reply.syncedAt) &&
+    textOrNull(reply.lastCheckedAt);
+  return valid ? (value as SyncResponse) : null;
+}
 
 const changedAtOf = (p: Posting): string => p.changedAt ?? p.updatedAt;
 
@@ -71,7 +101,7 @@ export function mergeSync(cached: Posting[], reply: SyncResponse): Posting[] | n
   return merged;
 }
 
-export class SyncHttpError extends Error {
+export class SyncHttpError extends UserError {
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -134,7 +164,6 @@ export async function syncBrowserPostings(deps: BrowserSyncDeps): Promise<Browse
   } catch (error: unknown) {
     const authDenied = isAuthDeniedError(error);
     if (authDenied) await deps.clearStored();
-    const message = error instanceof Error ? error.message : "공고를 불러오지 못했습니다.";
-    return { ok: false, authDenied, error: message };
+    return { ok: false, authDenied, error: userMessage(error, "공고를 불러오지 못했습니다.") };
   }
 }

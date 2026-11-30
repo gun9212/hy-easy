@@ -17,7 +17,7 @@ import {
   type Run,
   type Version,
 } from "@/components/admin/admin-tables";
-import { requireAdmin, HttpError } from "@/lib/auth";
+import { AuthUnavailable, requireAdmin, HttpError } from "@/lib/auth";
 import { normalizeMonthlyAiCost } from "@/lib/classification-ledger";
 import { formatDate, type Posting } from "@/lib/domain";
 import { ADMIN_FEEDBACK_PAGE_SIZE, parseFeedbackQuery } from "@/lib/feedback";
@@ -35,7 +35,7 @@ export default async function Admin({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { db } = await requireAdmin().catch((e: unknown) => {
-    if (e instanceof HttpError) redirect(e.status === 403 ? "/postings" : "/login");
+    if (e instanceof HttpError && !(e instanceof AuthUnavailable)) redirect(e.status === 403 ? "/postings" : "/login");
     throw e;
   });
   const { filter: feedbackFilter, page: feedbackPage } = parseFeedbackQuery(await searchParams);

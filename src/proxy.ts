@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, CSP_HEADER, newNonce } from "@/lib/csp";
+import { checkSession, supabaseFetch } from "@/lib/supabase/session";
 
 /** Pages that never read a user: no session refresh, and not marked private. */
 const PUBLIC_PAGES = ["/privacy", "/demo"];
@@ -24,6 +25,7 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PAGES.some(p => request.nextUrl.pathname.startsWith(p));
   if (url && key && !isPublic) {
     const client = createServerClient(url, key, {
+      global: { fetch: supabaseFetch() },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: values => {
@@ -33,7 +35,8 @@ export async function proxy(request: NextRequest) {
         },
       },
     });
-    await client.auth.getClaims();
+    // Only refreshes the cookie. Each page and API route decides what an outage or a missing session means.
+    await checkSession(client.auth);
     response.headers.set("Cache-Control", "private, no-store");
   }
   response.headers.set(CSP_HEADER, csp);

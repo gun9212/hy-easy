@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { requestOrigin, sameOrigin } from "./auth";
 import { isConfigured, serverClient } from "./supabase/server";
+import { DeadlineError, SESSION_TIMEOUT_MS, withDeadline } from "./supabase/session";
 
 const SUPABASE_AUTH_COOKIE = /^sb-[a-z0-9-]+-auth-token(?:-code-verifier)?(?:\.\d+)?$/i;
 const SAFE_CODE = /^[A-Za-z0-9_.-]{2,48}$/;
@@ -109,10 +110,14 @@ export async function performLogout(request: Request, deps: LogoutDeps = default
   if (deps.isConfigured()) {
     try {
       const db = await deps.createClient();
-      const signOutResult = await db.auth.signOut().catch((err: unknown) => ({ error: err }));
+      const signOutResult = await withDeadline(db.auth.signOut(), SESSION_TIMEOUT_MS).catch((err: unknown) => ({
+        error: err,
+      }));
       if (signOutResult?.error) {
         revocationFailure = revocationErrorCode(signOutResult.error);
-        await db.auth.signOut({ scope: "local" }).catch(() => null);
+        // After a timeout the first call still holds the client's lock. The cookies are expired below either way.
+        if (!(signOutResult.error instanceof DeadlineError))
+          await withDeadline(db.auth.signOut({ scope: "local" }), SESSION_TIMEOUT_MS).catch(() => null);
       }
     } catch (err: unknown) {
       revocationFailure = revocationErrorCode(err);
