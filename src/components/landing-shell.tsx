@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { ArrowUpRight, Moon, Sun } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Moon, Sun } from "lucide-react";
 import { AppTheme } from "./app-theme";
 import { LandingPreview } from "./landing-preview";
 import { useThemeMode } from "./theme-mode-provider";
@@ -78,6 +78,11 @@ export function LandingShell({ initialNarrow, demoEnabled, signIn }: Props) {
             <h1>하이웹을 더 쉽게</h1>
             {signIn}
           </section>
+          <div className="landing-cue" id="preview">
+            <a href="#preview">
+              예시 보기 <ArrowDown size={14} aria-hidden="true" />
+            </a>
+          </div>
           <LandingPreview demoEnabled={demoEnabled} initialNarrow={initialNarrow} />
         </div>
         <footer className="landing-footer">
