@@ -146,12 +146,16 @@ try {
       const link = state.pending[0];
       try {
         // Postings whose tasks only point to an attached file also get the file's text (worker/attachments.ts).
-        const posting = await withAttachment(
+        const { posting, retrySoon } = await withAttachment(
           await readDetail(page, selectors, link),
           () => readAttachment(page, selectors),
           async () =>
-            ((
-              await db.from("postings").select("attachment:document->attachment").eq("source_id", link.id).maybeSingle()
+            (check(
+              await db
+                .from("postings")
+                .select("attachment:document->attachment")
+                .eq("source_id", link.id)
+                .maybeSingle(),
             ).data?.attachment as PostingAttachment | null) ?? null,
         );
         if (leaseLost) throw new Error("COLLECTOR_LEASE_LOST");
@@ -162,7 +166,9 @@ try {
             p_classification_hash: stableHash(classificationInput(posting)),
           }),
         );
-        check(await db.rpc("mark_detail_checked", { p_source_id: link.id, p_list_hash: listRowHash(link.fields) }));
+        // Left unchecked, the next collection reads this detail (and its attachment) again instead of in 24h.
+        if (!retrySoon)
+          check(await db.rpc("mark_detail_checked", { p_source_id: link.id, p_list_hash: listRowHash(link.fields) }));
         checked++;
         detailsRead++;
         if (result.data) changed++;
@@ -252,7 +258,7 @@ try {
       let recorded = false;
       try {
         const row = check(
-          await db.from("postings").select("document,classification_hash").eq("id", job.posting_id).single(),
+          await db.from("postings").select("document,classification_hash").eq("id", job.posting_id).maybeSingle(),
         ).data;
         if (!row || row.classification_hash !== job.input_hash) continue;
         const result = await classify(classificationInput(row.document as Posting), provider);
@@ -389,7 +395,8 @@ try {
   );
 } finally {
   clearInterval(heartbeat);
-  await browser?.close();
+  // A crashed browser must not stop the run record and the lock release below.
+  await browser?.close().catch(() => {});
   const final = await db
     .from("collector_runs")
     .update({ status, finished_at: new Date().toISOString(), checked, changed, error_code: errorCode })

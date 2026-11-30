@@ -6,12 +6,14 @@ import { z } from "zod";
 import {
   classify,
   failedCallUsage,
+  isServiceError,
   modelFor,
   PROMPT_VERSION,
   TAXONOMY_VERSION,
   type Provider,
 } from "../src/lib/classifier";
 import { recordClassificationCall } from "../src/lib/classification-ledger";
+import { fetchAllRows } from "../src/lib/fetch-all-rows";
 import { classificationInput } from "../src/lib/normalize";
 import type { Posting } from "../src/lib/domain";
 
@@ -19,7 +21,7 @@ const MAX_ATTEMPTS = 3;
 const DEFAULT_CONCURRENCY = 4;
 
 type Job = { posting_id: string; input_hash: string; attempts: number };
-type Outcome = "classified" | "review" | "skipped" | "failed";
+type Outcome = "classified" | "review" | "skipped" | "failed" | "serviceError";
 
 function argument(name: string, fallback: number): number {
   const index = process.argv.indexOf(name);
@@ -37,22 +39,28 @@ function database(): SupabaseClient {
 }
 
 async function loadQueue(db: SupabaseClient, limit: number): Promise<Job[]> {
-  const { data, error } = await db
-    .from("classification_queue")
-    .select("posting_id,input_hash,attempts")
-    .lt("attempts", MAX_ATTEMPTS)
-    .order("updated_at")
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as Job[];
+  // All pages are read before any job runs: processing removes rows, which would shift later pages.
+  return fetchAllRows<Job>(
+    (from, to) =>
+      db
+        .from("classification_queue")
+        .select("posting_id,input_hash,attempts")
+        .lt("attempts", MAX_ATTEMPTS)
+        .order("updated_at")
+        .order("posting_id")
+        .range(from, to),
+    limit,
+  );
 }
 
-async function recordFailure(db: SupabaseClient, job: Job, code: string): Promise<void> {
-  await db
+type QueueUpdate = { last_error: string; attempts?: number; updated_at?: string };
+async function updateJob(db: SupabaseClient, job: Job, values: QueueUpdate): Promise<void> {
+  const { error } = await db
     .from("classification_queue")
-    .update({ attempts: job.attempts + 1, last_error: code, updated_at: new Date().toISOString() })
+    .update(values)
     .eq("posting_id", job.posting_id)
     .eq("input_hash", job.input_hash);
+  if (error) throw error;
 }
 
 async function processJob(
@@ -103,7 +111,12 @@ async function processJob(
       created_at: calledAt,
     });
     if (saved.error) throw saved.error;
-    await db.from("classification_queue").delete().eq("posting_id", job.posting_id).eq("input_hash", job.input_hash);
+    const removed = await db
+      .from("classification_queue")
+      .delete()
+      .eq("posting_id", job.posting_id)
+      .eq("input_hash", job.input_hash);
+    if (removed.error) throw removed.error;
     return { outcome: result.classification.needsReview ? "review" : "classified", usd: result.costUsd };
   } catch (e) {
     const code =
@@ -111,6 +124,11 @@ async function processJob(
         ? e.message
         : "CLASSIFICATION_FAILED";
     console.error(`  ✗ ${job.posting_id}: ${e instanceof Error ? e.message.slice(0, 120) : String(e)}`);
+    // As in the collector: the service failed, not this posting, so it keeps its attempts and the run stops.
+    if (isServiceError(e)) {
+      await updateJob(db, job, { last_error: "MODEL_SERVICE_ERROR" });
+      return { outcome: "serviceError", usd: 0 };
+    }
     // Only calls that reached the model are logged, with the tokens a refused or truncated answer still billed.
     const usage = recorded ? null : failedCallUsage(e);
     if (usage)
@@ -125,7 +143,11 @@ async function processJob(
         status: "failed",
         source: "queue_script",
       });
-    await recordFailure(db, job, code);
+    await updateJob(db, job, {
+      attempts: job.attempts + 1,
+      last_error: code,
+      updated_at: new Date().toISOString(),
+    });
     return { outcome: "failed", usd: usage?.costUsd ?? 0 };
   }
 }
@@ -137,13 +159,18 @@ async function main(): Promise<void> {
   const concurrency = argument("--concurrency", DEFAULT_CONCURRENCY);
   console.log(`대기열 ${jobs.length}건, 동시 ${concurrency}개, ${provider}`);
 
-  const counts: Record<Outcome, number> = { classified: 0, review: 0, skipped: 0, failed: 0 };
+  const counts: Record<Outcome, number> = { classified: 0, review: 0, skipped: 0, failed: 0, serviceError: 0 };
   let usd = 0;
   let next = 0;
+  let stopped = false;
   async function worker(): Promise<void> {
-    while (next < jobs.length) {
+    while (!stopped && next < jobs.length) {
       const job = jobs[next++];
-      const result = await processJob(db, job, provider);
+      const result = await processJob(db, job, provider).catch((error: unknown) => {
+        stopped = true;
+        throw error;
+      });
+      if (result.outcome === "serviceError") stopped = true;
       counts[result.outcome]++;
       usd += result.usd;
       const done = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -152,7 +179,8 @@ async function main(): Promise<void> {
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
   console.log(JSON.stringify({ ...counts, costUsd: Number(usd.toFixed(4)) }));
-  if (counts.failed) process.exitCode = 1;
+  if (counts.serviceError) console.error("모델 서비스 오류로 중단했습니다. 남은 공고는 대기열에 그대로 있습니다.");
+  if (counts.failed || counts.serviceError) process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {

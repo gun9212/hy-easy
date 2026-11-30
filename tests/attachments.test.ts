@@ -9,6 +9,7 @@ import {
   parseFileDown,
   readBoundedResponseBody,
   toAttachment,
+  isTransientAttachmentError,
   withAttachment,
 } from "../worker/attachments";
 import { samplePostings } from "../src/lib/sample";
@@ -193,16 +194,52 @@ describe("수집 단계 연결", () => {
   it("필요한 공고에만 첨부를 붙임", async () => {
     let reads = 0;
     const read = async () => (reads++, fresh);
-    assert.equal((await withAttachment(samplePostings[0], read, async () => null)).attachment, undefined);
+    assert.equal((await withAttachment(samplePostings[0], read, async () => null)).posting.attachment, undefined);
     assert.equal(reads, 0);
-    assert.equal((await withAttachment(pointing, read, async () => null)).attachment?.fileName, "new.pdf");
+    assert.equal((await withAttachment(pointing, read, async () => null)).posting.attachment?.fileName, "new.pdf");
   });
   it("읽기에 실패하면 전에 저장한 첨부를 유지", async () => {
     const failing = async () => {
       throw new Error("ATTACHMENT_HTTP_500");
     };
-    assert.equal((await withAttachment(pointing, failing, async () => stored)).attachment?.fileName, "old.pdf");
-    assert.equal((await withAttachment(pointing, failing, async () => null)).attachment, undefined);
+    const kept = await withAttachment(pointing, failing, async () => stored);
+    assert.equal(kept.posting.attachment?.fileName, "old.pdf");
+    assert.equal(kept.retrySoon, false);
+    const first = await withAttachment(pointing, failing, async () => null);
+    assert.equal(first.posting.attachment, undefined);
+    assert.equal(first.retrySoon, true);
+  });
+  it("파일 자체의 문제는 24시간 주기를 그대로 따름", async () => {
+    const scan = async () => {
+      throw new Error("ATTACHMENT_UNREADABLE");
+    };
+    assert.equal((await withAttachment(pointing, scan, async () => null)).retrySoon, false);
+  });
+  it("저장된 첨부를 조회하지 못하면 첨부 없이 저장하지 않도록 오류를 전달", async () => {
+    const failing = async () => {
+      throw new Error("ATTACHMENT_HTTP_500");
+    };
+    const lookup = async () => {
+      throw new Error("db down");
+    };
+    await assert.rejects(withAttachment(pointing, failing, lookup), /db down/);
+  });
+  it("일시적인 실패만 바로 재시도 대상으로 구분", () => {
+    const transient = [
+      new Error("ATTACHMENT_HTTP_429"),
+      new Error("ATTACHMENT_HTTP_503"),
+      new TypeError("fetch failed"),
+      new TypeError("terminated"),
+      new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+    ];
+    for (const e of transient) assert.equal(isTransientAttachmentError(e), true, e.message);
+    const lasting = [
+      new Error("ATTACHMENT_HTTP_404"),
+      new Error("ATTACHMENT_NOT_PDF:hwp"),
+      new Error("ATTACHMENT_TIMEOUT"),
+      new TypeError("Cannot read properties of undefined"),
+    ];
+    for (const e of lasting) assert.equal(isTransientAttachmentError(e), false, e.message);
   });
   it("첨부 파일이 없는 공고는 그대로", async () => {
     assert.equal(
@@ -212,7 +249,7 @@ describe("수집 단계 연결", () => {
           async () => null,
           async () => stored,
         )
-      ).attachment,
+      ).posting.attachment,
       undefined,
     );
   });

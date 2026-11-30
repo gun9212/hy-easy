@@ -235,11 +235,6 @@ export async function toAttachment(
 
 export type AttachmentReader = (posting: Posting) => Promise<PostingAttachment | null>;
 
-/**
- * Adds the attachment to a posting that needs one. A failed read keeps the attachment stored from an earlier run
- * (if any) so one bad download does not wipe it; the failure is logged and collection continues. The detail page
- * is re-read when its list row changes or after 24h, which retries naturally.
- */
 function attachmentErrorCode(error: unknown): string {
   if (!(error instanceof Error)) return "ATTACHMENT_READ_FAILED";
   const m = error.message;
@@ -257,17 +252,36 @@ function attachmentErrorCode(error: unknown): string {
   return "ATTACHMENT_READ_FAILED";
 }
 
+/**
+ * A failure the next run may not see: a network error, a timeout, or a busy or failing server. Anything about the file
+ * itself (not a PDF, too large, a scan, slow to parse) would fail the same way on every run.
+ */
+export function isTransientAttachmentError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (/^ATTACHMENT_HTTP_(408|429|5\d\d)$/.test(error.message)) return true;
+  if (error.name === "TimeoutError" || error.name === "AbortError") return true;
+  // fetch: the connection failed, or was cut off while the body was read.
+  return error instanceof TypeError && (error.message === "fetch failed" || error.message === "terminated");
+}
+
+/**
+ * Adds the attachment to a posting that needs one. A failed read keeps the attachment stored from an earlier run
+ * (if any) so one bad download does not wipe it; the failure is logged and collection continues. `retrySoon` is true
+ * when nothing is stored and the failure may pass: the caller then leaves the detail unchecked so the next collection
+ * reads it again instead of waiting 24h. If the stored attachment cannot be looked up, this throws, because saving
+ * the posting without it could erase it.
+ */
 export async function withAttachment(
   posting: Posting,
   read: AttachmentReader,
   previous: () => Promise<PostingAttachment | null>,
-): Promise<Posting> {
-  if (!needsAttachment(posting)) return posting;
+): Promise<{ posting: Posting; retrySoon: boolean }> {
+  if (!needsAttachment(posting)) return { posting, retrySoon: false };
   try {
     const attachment = await read(posting);
-    if (attachment) return { ...posting, attachment };
+    if (attachment) return { posting: { ...posting, attachment }, retrySoon: false };
     console.log(JSON.stringify({ event: "attachment_missing", sourceId: posting.sourceId }));
-    return posting;
+    return { posting, retrySoon: false };
   } catch (e) {
     console.error(
       JSON.stringify({
@@ -277,7 +291,8 @@ export async function withAttachment(
         errorCode: attachmentErrorCode(e),
       }),
     );
-    const kept = await previous().catch(() => null);
-    return kept ? { ...posting, attachment: kept } : posting;
+    const kept = await previous();
+    if (kept) return { posting: { ...posting, attachment: kept }, retrySoon: false };
+    return { posting, retrySoon: isTransientAttachmentError(e) };
   }
 }

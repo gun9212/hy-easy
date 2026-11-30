@@ -60,6 +60,12 @@ describe("Cloud Build, Docker, Vercel, and Git ignore rules", () => {
     });
   }
 
+  it(".dockerignore excludes .env files in every directory", () => {
+    const patterns = patternsOf(".dockerignore");
+    // Docker matches patterns from the context root, so only the **/ form reaches subdirectories.
+    assert.ok(patterns.includes("**/.env*"));
+  });
+
   it("manual Cloud Build deploy script and CI run upload inspection before submitting", () => {
     const deployScript = readFileSync(resolve(ROOT, "scripts/deploy-collector.sh"), "utf8");
     const ci = readFileSync(resolve(ROOT, ".github/workflows/ci.yml"), "utf8");
