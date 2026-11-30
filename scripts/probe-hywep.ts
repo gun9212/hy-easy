@@ -7,6 +7,7 @@ import { needsAttachment } from "../worker/attachments";
 import { fillTemplate } from "../worker/hywep-fields";
 import {
   dismissDialogs,
+  openHywep,
   parseScheduleOverride,
   readAttachment,
   readDetail,
@@ -20,7 +21,6 @@ import { safeCollectorErrorCode } from "../worker/error-codes";
 const LIST_URL = process.env.HYWEP_LIST_URL || "https://hywep.hanyang.ac.kr/compjoinsearch/list.do";
 const SELECTORS_FILE = process.env.HYWEP_SELECTORS_FILE || "worker/selectors.example.json";
 const STORAGE_STATE = process.env.HYWEP_STORAGE_STATE || ".secrets/hywep-state.json";
-const NAVIGATION_TIMEOUT_MS = 25_000;
 
 function preview(text: string, length = 40): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     const scheduleUrls = await readScheduleUrls(page, selectors, parseScheduleOverride(process.env.HYWEP_SCHEDULES));
     console.log(`수집 회차 ${scheduleUrls.map(url => new URL(url).searchParams.get("schedule")).join(", ")}`);
 
-    await page.goto(scheduleUrls[0], { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
+    await openHywep(page, scheduleUrls[0]);
     const { rows, nextUrl } = await readListPage(page, selectors);
     console.log(`첫 회차 1페이지: ${rows.length}행, 다음 페이지 ${nextUrl ? "있음" : "없음"}`);
     for (const row of rows.slice(0, 3)) {

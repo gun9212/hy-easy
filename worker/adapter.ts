@@ -64,6 +64,13 @@ export class SessionExpired extends Error {
   }
 }
 
+/** HY-WEP answered with a server error or could not be reached. Says nothing about the session or the password. */
+export class HywepUnavailable extends Error {
+  constructor() {
+    super("HYWEP_UNAVAILABLE");
+  }
+}
+
 export function sourceUrl(raw: string, base = HYWEP_ORIGIN): string {
   const url = new URL(raw, base);
   if (url.protocol !== "https:" || url.hostname !== HYWEP_HOST || url.username || url.password) {
@@ -78,6 +85,16 @@ export function detailUrl(template: string, id: string): string {
 
 export function listUrl(template: string, schedule: string, page: number): string {
   return sourceUrl(fillTemplate(template, { schedule, page }));
+}
+
+/** Opens a HY-WEP page. An outage must not look like an expired session, a wrong password or a changed page. */
+export async function openHywep(page: Page, url: string, timeout = NAVIGATION_TIMEOUT_MS): Promise<void> {
+  const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout }).catch((error: unknown) => {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.message.includes("net::ERR_")))
+      throw new HywepUnavailable();
+    throw error;
+  });
+  if (response && response.status() >= 500) throw new HywepUnavailable();
 }
 
 /** The portal shows a JS alert (e.g. password-change notice) during login; dismiss it. */
@@ -112,7 +129,16 @@ export function parseScheduleOverride(raw: string | undefined): string[] | null 
  */
 export async function readScheduleUrls(page: Page, s: Selectors, override: string[] | null = null): Promise<string[]> {
   await assertSession(page, s);
-  const ids = override ?? [await page.locator(s.currentSchedule).first().inputValue()];
+  const ids = override ?? [
+    await page
+      .locator(s.currentSchedule)
+      .first()
+      .inputValue()
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "TimeoutError") throw new Error("CURRENT_SCHEDULE_NOT_FOUND");
+        throw error;
+      }),
+  ];
   if (!ids.every(id => /^\d+$/.test(id))) throw new Error("CURRENT_SCHEDULE_NOT_FOUND");
   return ids.map(id => listUrl(s.listUrlTemplate, id, 0));
 }
@@ -176,7 +202,7 @@ export function redirectedAway(requestedUrl: string, actualUrl: string): boolean
 
 export async function readDetail(page: Page, s: Selectors, row: ListRow): Promise<Posting> {
   const url = sourceUrl(row.url);
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
+  await openHywep(page, url);
   if (redirectedAway(url, page.url())) throw new SessionExpired();
   if (!(await page.locator(s.detailReady).count())) throw new Error("DETAIL_STRUCTURE_CHANGED");
   return normalizeDetail(await readDetailFields(page, s), row);

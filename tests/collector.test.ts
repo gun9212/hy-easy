@@ -1,10 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import {
   detailUrl,
+  HywepUnavailable,
   listUrl,
+  openHywep,
   parseScheduleOverride,
+  readScheduleUrls,
   redirectedAway,
   selectorsSchema,
   SessionExpired,
@@ -304,43 +308,6 @@ describe("운영자 자동 로그인 자격 증명", () => {
       );
     }
   });
-  it("포털 초기 이동 또는 로그인 후 복귀 실패도 고정 코드로 처리", async () => {
-    const secret = { id: "student", password: "pw" };
-    const unreachablePage = {
-      goto: async () => {
-        throw new Error("net::ERR_CONNECTION_REFUSED");
-      },
-    } as unknown as Parameters<typeof loginWithPassword>[0];
-    await assert.rejects(
-      () => loginWithPassword(unreachablePage, secret),
-      (err: unknown) =>
-        err instanceof LoginFailed && err.reason === "PORTAL_NOT_REACHED" && err.credentialsSubmitted === false,
-    );
-
-    const selectors = selectorsSchema.parse(JSON.parse(readFileSync("worker/selectors.example.json", "utf8")));
-    let gotoCount = 0;
-    const postNavFailPage = {
-      goto: async () => {
-        gotoCount += 1;
-        if (gotoCount === 3) throw new Error("page.goto: Timeout 30000ms exceeded");
-        return null;
-      },
-      waitForURL: async () => undefined,
-      evaluate: async () => undefined,
-      locator: () => ({
-        count: async () => 0,
-        fill: async () => undefined,
-        click: async () => undefined,
-      }),
-    } as unknown as Parameters<typeof ensureSession>[0];
-    await assert.rejects(
-      () => ensureSession(postNavFailPage, selectors, "https://hywep.hanyang.ac.kr/compjoinsearch/list.do", secret),
-      (err: unknown) =>
-        err instanceof LoginFailed &&
-        err.reason === "POST_LOGIN_NAVIGATION_FAILED" &&
-        err.credentialsSubmitted === false,
-    );
-  });
   it("오류 코드 변환기는 알려진 코드만 반환하고 원문 예외는 숨김", () => {
     assert.equal(safeCollectorErrorCode(new LoginBlocked()), "LOGIN_BLOCKED");
     assert.equal(
@@ -348,6 +315,7 @@ describe("운영자 자동 로그인 자격 증명", () => {
       "LOGIN_FAILED:PORTAL_FORM_FILL_FAILED",
     );
     assert.equal(safeCollectorErrorCode(new SessionExpired()), "SESSION_EXPIRED");
+    assert.equal(safeCollectorErrorCode(new HywepUnavailable()), "HYWEP_UNAVAILABLE");
     assert.equal(safeCollectorErrorCode(new Error("LIST_STRUCTURE_CHANGED")), "LIST_STRUCTURE_CHANGED");
     assert.equal(safeCollectorErrorCode(new Error("LIST_STRUCTURE_CHANGED: 마감일")), "LIST_STRUCTURE_CHANGED");
     assert.equal(safeCollectorErrorCode(new Error("TEMPLATE_VALUE_MISSING: page")), "TEMPLATE_VALUE_MISSING");
@@ -357,6 +325,130 @@ describe("운영자 자동 로그인 자격 증명", () => {
       safeCollectorErrorCode(new Error('locator.fill("SuperSecretPw!"): Timeout'), "PROBE_FAILED"),
       "PROBE_FAILED",
     );
+  });
+});
+
+describe("HY-WEP 장애와 비밀번호 실패 구분", () => {
+  const LIST = "https://hywep.hanyang.ac.kr/compjoinsearch/list.do";
+  const RETURN = "https://hywep.hanyang.ac.kr/index.do?signed=1";
+  const PORTAL = "https://api.hanyang.ac.kr/oauth/login";
+  const secret = { id: "student", password: "pw" };
+  const selectors = selectorsSchema.parse(JSON.parse(readFileSync("worker/selectors.example.json", "utf8")));
+  type FakePage = Parameters<typeof ensureSession>[0];
+  type Hop = { url: string; status?: number };
+  const timeout = () => Object.assign(new Error("Timeout 30000ms exceeded"), { name: "TimeoutError" });
+
+  /** `lists`: HTTP status of each list page visit. `hops`: main-frame requests after the password is submitted. */
+  function fakePage(options: { lists: number[]; hops?: Hop[]; arrives?: boolean; signedIn?: boolean }) {
+    const events = new EventEmitter();
+    const frame = {};
+    const lists = [...options.lists];
+    let submitted = 0;
+    const page = {
+      on: (name: string, fn: () => void) => events.on(name, fn),
+      off: (name: string, fn: () => void) => events.off(name, fn),
+      mainFrame: () => frame,
+      goto: async (url: string) => ({ status: () => (url === LIST ? lists.shift() : 200) }),
+      evaluate: async () => undefined,
+      waitForURL: async (pattern: RegExp) => {
+        if (pattern.test(PORTAL)) return;
+        await new Promise(resolve => setImmediate(resolve));
+        if (options.arrives === false) throw timeout();
+      },
+      locator: () => ({
+        count: async () => (submitted && options.signedIn ? 1 : 0),
+        fill: async () => undefined,
+        click: async () => {
+          submitted += 1;
+          for (const hop of options.hops ?? []) {
+            const request = { url: () => hop.url, isNavigationRequest: () => true, frame: () => frame };
+            events.emit("request", request);
+            if (hop.status) events.emit("response", { request: () => request, status: () => hop.status });
+          }
+        },
+      }),
+    } as unknown as FakePage;
+    return { page, submits: () => submitted, listeners: () => events.listenerCount("request") };
+  }
+  const failsAs = (reason: string) => (e: unknown) =>
+    e instanceof LoginFailed && e.reason === reason && e.credentialsSubmitted;
+
+  it("목록이 5xx이면 비밀번호를 제출하지 않고 장애로 처리", async () => {
+    for (const credentials of [secret, null]) {
+      const fake = fakePage({ lists: [503] });
+      await assert.rejects(() => ensureSession(fake.page, selectors, LIST, credentials), HywepUnavailable);
+      assert.equal(fake.submits(), 0);
+    }
+  });
+  it("로그인 뒤 목록이 5xx이거나 복귀 응답이 5xx이면 실패로 세지 않음", async () => {
+    const list = fakePage({ lists: [200, 503], hops: [{ url: RETURN, status: 200 }] });
+    await assert.rejects(() => ensureSession(list.page, selectors, LIST, secret), HywepUnavailable);
+    const landing = fakePage({ lists: [200, 200], hops: [{ url: RETURN, status: 502 }] });
+    await assert.rejects(() => ensureSession(landing.page, selectors, LIST, secret), HywepUnavailable);
+    assert.equal(landing.listeners(), 0);
+  });
+  it("복귀 응답이 5xx여도 목록에서 로그인이 확인되면 계속 수집", async () => {
+    const fake = fakePage({ lists: [200, 200], hops: [{ url: RETURN, status: 502 }], signedIn: true });
+    assert.equal(await ensureSession(fake.page, selectors, LIST, secret), "logged_in");
+  });
+  it("포털이 HY-WEP으로 돌려보낸 뒤 응답이 없으면 실패로 세지 않음", async () => {
+    const fake = fakePage({ lists: [200], hops: [{ url: PORTAL, status: 302 }, { url: RETURN }], arrives: false });
+    await assert.rejects(() => ensureSession(fake.page, selectors, LIST, secret), HywepUnavailable);
+    assert.equal(fake.listeners(), 0);
+  });
+  it("계정 잠금 방지: 포털에 머물거나 포털로 되돌아오면 비밀번호 실패로 셈", async () => {
+    const stays = [
+      [],
+      [{ url: PORTAL, status: 200 }],
+      [{ url: PORTAL, status: 503 }],
+      [
+        { url: RETURN, status: 302 },
+        { url: PORTAL, status: 200 },
+      ],
+    ];
+    for (const hops of stays) {
+      const fake = fakePage({ lists: [200], hops, arrives: false });
+      await assert.rejects(
+        () => ensureSession(fake.page, selectors, LIST, secret),
+        failsAs("PORTAL_REJECTED_OR_TIMEOUT"),
+      );
+      assert.equal(fake.listeners(), 0);
+    }
+  });
+  it("계정 잠금 방지: HY-WEP이 정상인데 로그인이 안 되면 비밀번호 실패로 셈", async () => {
+    const fake = fakePage({ lists: [200, 200], hops: [{ url: RETURN, status: 200 }] });
+    await assert.rejects(
+      () => ensureSession(fake.page, selectors, LIST, secret),
+      failsAs("NOT_AUTHENTICATED_AFTER_LOGIN"),
+    );
+  });
+  it("시간 초과와 연결 실패만 장애로 바꾸고 브라우저 오류는 그대로 둠", async () => {
+    const failing = (error: Error) =>
+      ({
+        goto: async () => {
+          throw error;
+        },
+      }) as unknown as FakePage;
+    await assert.rejects(() => openHywep(failing(timeout()), LIST), HywepUnavailable);
+    await assert.rejects(
+      () => openHywep(failing(new Error("page.goto: net::ERR_CONNECTION_REFUSED")), LIST),
+      HywepUnavailable,
+    );
+    const crash = new Error("page.goto: Target page, context or browser has been closed");
+    await assert.rejects(() => openHywep(failing(crash), LIST), crash);
+  });
+  it("현재 학기 입력란이 없으면 CURRENT_SCHEDULE_NOT_FOUND", async () => {
+    const page = {
+      locator: () => ({
+        count: async () => 1,
+        first: () => ({
+          inputValue: async () => {
+            throw timeout();
+          },
+        }),
+      }),
+    } as unknown as FakePage;
+    await assert.rejects(() => readScheduleUrls(page, selectors), { message: "CURRENT_SCHEDULE_NOT_FOUND" });
   });
 });
 

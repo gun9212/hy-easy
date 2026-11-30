@@ -68,3 +68,12 @@ test("counts consecutive DETAIL_READ_FAILED partial runs while ignoring normal C
   assert.match(tf, /hy_easy_collector_detail_degraded/);
   assert.match(tf, /DETAIL_READ_FAILED/);
 });
+
+test("the alert email guide covers the outage codes and does not blame the password", () => {
+  const tf = readFileSync(path.join(process.cwd(), "infra", "monitoring.tf"), "utf8");
+  for (const code of ["HYWEP_UNAVAILABLE", "PORTAL_LOGIN_UNAVAILABLE"]) {
+    const line = tf.split("\n").find(l => l.includes(`- ${code}:`));
+    assert.ok(line, code);
+    assert.doesNotMatch(line, /Secret Manager/);
+  }
+});
