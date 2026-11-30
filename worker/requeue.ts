@@ -1,5 +1,6 @@
 // Re-queues postings classified under an older prompt so a prompt change reaches every posting on its own.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllRows } from "../src/lib/fetch-all-rows";
 
 export type StaleClassification = { postingId: string; promptVersion: string };
 export type QueueRow = { posting_id: string; input_hash: string };
@@ -29,39 +30,38 @@ export function planPromptRequeue(input: {
     .slice(0, input.limit);
 }
 
-type Result<T> = { data: T | null; error: unknown };
-function rows<T>(result: Result<T[]>): T[] {
-  if (result.error) throw result.error;
-  return result.data ?? [];
-}
-
 /** Loads what planPromptRequeue needs and inserts its rows. Returns how many postings were re-queued. */
 export async function requeueStalePrompts(db: SupabaseClient, currentVersion: string, limit: number): Promise<number> {
-  const queued = rows<{ posting_id: string; attempts: number }>(
-    await db.from("classification_queue").select("posting_id,attempts"),
+  const queued = await fetchAllRows<{ posting_id: string; attempts: number }>((from, to) =>
+    db.from("classification_queue").select("posting_id,attempts").order("posting_id").range(from, to),
   );
   const runnableQueued = queued.filter(q => q.attempts < 3).length;
   if (runnableQueued > 0) return 0;
-  const stale = rows<{ posting_id: string; prompt_version: string }>(
-    await db.from("classifications").select("posting_id,prompt_version").neq("prompt_version", currentVersion),
+  const stale = await fetchAllRows<{ posting_id: string; prompt_version: string }>((from, to) =>
+    db
+      .from("classifications")
+      .select("posting_id,prompt_version")
+      .neq("prompt_version", currentVersion)
+      .order("posting_id")
+      .range(from, to),
   );
   if (!stale.length) return 0;
-  // Both tables hold a few hundred rows, so they are read whole instead of filtering by a long id list.
+  // Small rows, so both tables are read whole instead of filtering by a long id list.
   const [overrides, postings] = await Promise.all([
-    db.from("classification_overrides").select("posting_id"),
-    db.from("postings").select("id,classification_hash"),
+    fetchAllRows<{ posting_id: string }>((from, to) =>
+      db.from("classification_overrides").select("posting_id").order("posting_id").range(from, to),
+    ),
+    fetchAllRows<{ id: string; classification_hash: string | null }>((from, to) =>
+      db.from("postings").select("id,classification_hash").order("id").range(from, to),
+    ),
   ]);
   const plan = planPromptRequeue({
     stale: stale.map(s => ({ postingId: s.posting_id, promptVersion: s.prompt_version })),
     currentVersion,
     runnableQueued,
     queuedIds: new Set(queued.map(q => q.posting_id)),
-    overriddenIds: new Set(rows<{ posting_id: string }>(overrides).map(o => o.posting_id)),
-    hashes: new Map(
-      rows<{ id: string; classification_hash: string | null }>(postings).flatMap(p =>
-        p.classification_hash ? [[p.id, p.classification_hash] as const] : [],
-      ),
-    ),
+    overriddenIds: new Set(overrides.map(o => o.posting_id)),
+    hashes: new Map(postings.flatMap(p => (p.classification_hash ? [[p.id, p.classification_hash] as const] : []))),
     limit,
   });
   if (!plan.length) return 0;

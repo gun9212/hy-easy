@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
+import { gaxios } from "google-auth-library";
 import {
   ATTACHMENT_RULES,
   modelPayload,
@@ -220,6 +221,11 @@ describe("모델 서비스 오류 구분 (재시도 횟수를 쓰지 않음)", (
       assert.equal(isServiceError(apiError(status)), true, String(status));
     assert.equal(isServiceError(new Anthropic.APIConnectionError({ message: "down" })), true);
     assert.equal(isServiceError({ response: { status: 503 } }), true); // Vertex (google-auth) error shape
+  });
+  it("응답을 받지 못한 Vertex 연결 실패는 서비스 오류", async () => {
+    // Nothing listens on this port, so gaxios fails the way it does for a real connection error.
+    const request = new gaxios.Gaxios().request({ url: "http://127.0.0.1:9", retry: false });
+    await assert.rejects(request, (e: unknown) => isServiceError(e));
   });
   it("잘못된 요청이나 공고 문제는 서비스 오류가 아님", () => {
     assert.equal(isServiceError(apiError(400)), false);

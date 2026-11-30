@@ -349,6 +349,8 @@ describe("운영자 자동 로그인 자격 증명", () => {
     );
     assert.equal(safeCollectorErrorCode(new SessionExpired()), "SESSION_EXPIRED");
     assert.equal(safeCollectorErrorCode(new Error("LIST_STRUCTURE_CHANGED")), "LIST_STRUCTURE_CHANGED");
+    assert.equal(safeCollectorErrorCode(new Error("LIST_STRUCTURE_CHANGED: 마감일")), "LIST_STRUCTURE_CHANGED");
+    assert.equal(safeCollectorErrorCode(new Error("TEMPLATE_VALUE_MISSING: page")), "TEMPLATE_VALUE_MISSING");
     assert.equal(safeCollectorErrorCode(new Error("ATTACHMENT_HTTP_503")), "ATTACHMENT_HTTP_503");
     assert.equal(safeCollectorErrorCode(new Error("ATTACHMENT_NOT_PDF:docx")), "ATTACHMENT_NOT_PDF");
     assert.equal(

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { GoogleAuth } from "google-auth-library";
+import { gaxios, GoogleAuth } from "google-auth-library";
 import { z } from "./zod";
 import { classificationOutputSchema } from "./classification-schema";
 import { MAX_SECONDARY_EVIDENCE, verifySecondaryRoles, type ClassificationInput, type Classification } from "./domain";
@@ -294,6 +294,8 @@ const SERVICE_STATUSES = new Set([401, 403, 408, 409, 429]);
  */
 export function isServiceError(e: unknown): boolean {
   if (e instanceof Anthropic.APIConnectionError) return true;
+  // Vertex: a timeout or connection failure is a GaxiosError that never got a response.
+  if (e instanceof gaxios.GaxiosError && !e.response) return true;
   const status =
     e instanceof Anthropic.APIError ? e.status : (e as { response?: { status?: unknown } } | null)?.response?.status;
   return typeof status === "number" && (SERVICE_STATUSES.has(status) || status >= 500);

@@ -28,6 +28,9 @@ const KNOWN_ERROR_CODES = new Set([
   "INVALID_ATTACHMENT_ARG",
 ]);
 
+/** Codes thrown with details after them ("CODE: a,b"). Only the code is returned. */
+const CODES_WITH_DETAILS = ["LIST_STRUCTURE_CHANGED", "TEMPLATE_VALUE_MISSING"];
+
 const ATTACHMENT_HTTP_CODE = /^ATTACHMENT_HTTP_\d{3}$/;
 
 /**
@@ -41,6 +44,8 @@ export function safeCollectorErrorCode(error: unknown, fallback = "COLLECTION_FA
   if (error instanceof Error) {
     const message = error.message;
     if (KNOWN_ERROR_CODES.has(message) || ATTACHMENT_HTTP_CODE.test(message)) return message;
+    const detailed = CODES_WITH_DETAILS.find(code => message.startsWith(`${code}:`));
+    if (detailed) return detailed;
     if (message.startsWith("ATTACHMENT_NOT_PDF")) return "ATTACHMENT_NOT_PDF";
     if (message.startsWith("SELECTORS_NOT_VERIFIED")) return "SELECTORS_NOT_VERIFIED";
   }

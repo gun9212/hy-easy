@@ -56,15 +56,21 @@ export default async function Admin({
     await Promise.all([
       db
         .from("posting_view")
-        .select("document")
+        .select("document", { count: "exact" })
         // Unclassified, ambiguous or source-changed postings.
         .or(
           "document->>classification.is.null,document->classification->>needsReview.eq.true,document->>classificationStale.eq.true",
         )
-        .order("first_seen_at", { ascending: false }),
+        .order("first_seen_at", { ascending: false })
+        .limit(ADMIN_LIST_LIMIT),
       db.from("postings").select("id", { count: "exact", head: true }),
       db.from("collector_runs").select("*").order("started_at", { ascending: false }).limit(RECENT_LIMIT),
-      db.from("classification_queue").select("posting_id,attempts,last_error"),
+      // Most failed first, so postings that stopped retrying stay within the rows shown.
+      db
+        .from("classification_queue")
+        .select("posting_id,attempts,last_error", { count: "exact" })
+        .order("attempts", { ascending: false })
+        .order("updated_at", { ascending: false }),
       db
         .from("posting_versions")
         .select("posting_id,captured_at")
@@ -109,8 +115,10 @@ export default async function Admin({
   const unreadCount = unreadFeedback.count ?? 0;
   const filteredFeedbackCount = feedbackFilter === "unread" ? unreadCount : allFeedbackCount;
   const reviewPostings = (review.data ?? []).map(row => row.document as Posting);
+  const reviewCount = review.count ?? reviewPostings.length;
   const runRows = (runs.data ?? []) as Run[];
   const queueRows = (queue.data ?? []) as QueueItem[];
+  const queueCount = queue.count ?? queueRows.length;
   const versionRows = (versions.data ?? []) as Version[];
   const auditRows = (audit.data ?? []) as Audit[];
   const lastRun = runRows[0];
@@ -154,11 +162,11 @@ export default async function Admin({
           </div>
           <div>
             <dt>분류 대기</dt>
-            <dd>{queueRows.length}건</dd>
+            <dd>{queueCount}건</dd>
           </div>
           <div>
             <dt>직군 검토 필요</dt>
-            <dd>{reviewPostings.length}건</dd>
+            <dd>{reviewCount}건</dd>
           </div>
           <div>
             <dt>새 피드백</dt>
@@ -253,15 +261,15 @@ export default async function Admin({
 
         <section className="admin-section">
           <h2>
-            직군 검토 <span>{reviewPostings.length}건</span>
+            직군 검토 <span>{reviewCount}건</span>
           </h2>
           <p className="admin-note">
             분류가 없거나, AI가 확신하지 못했거나, 원문이 바뀐 공고입니다.
-            {reviewPostings.length > ADMIN_LIST_LIMIT && ` 앞의 ${ADMIN_LIST_LIMIT}건만 보여줍니다.`}
+            {reviewCount > ADMIN_LIST_LIMIT && ` 앞의 ${ADMIN_LIST_LIMIT}건만 보여줍니다.`}
           </p>
           {reviewPostings.length ? (
             <div className="admin-review-list">
-              {reviewPostings.slice(0, ADMIN_LIST_LIMIT).map(p => (
+              {reviewPostings.map(p => (
                 <AdminEditor key={p.id} posting={p} />
               ))}
             </div>
@@ -277,7 +285,7 @@ export default async function Admin({
 
         <section className="admin-section">
           <h2>
-            분류 대기 <span>{queueRows.length}건</span>
+            분류 대기 <span>{queueCount}건</span>
           </h2>
           <QueueTable queue={queueRows.slice(0, ADMIN_LIST_LIMIT)} postings={names} />
         </section>

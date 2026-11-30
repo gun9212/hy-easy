@@ -7,6 +7,7 @@ import {
   extractRpcCalls,
   findMissingProdSchema,
   listMigrations,
+  RPC_SOURCE_DIRS,
 } from "../scripts/check-prod-migrations.mjs";
 
 const ROOT = process.cwd();
@@ -29,6 +30,10 @@ describe("database migration and production RPC checks", () => {
     assert.ok(webRpcs.includes("delete_application"));
     assert.ok(webRpcs.includes("is_school_user"));
     assert.ok(workerRpcs.includes("sync_posting"));
+
+    // The pre-deploy check covers both, not only the web app.
+    const checked = extractRpcCalls(...RPC_SOURCE_DIRS.map(dir => path.join(ROOT, dir)));
+    assert.deepEqual(checked, [...new Set([...webRpcs, ...workerRpcs])].sort());
 
     for (const rpc of [...webRpcs, ...workerRpcs]) {
       assert.ok(defined.has(rpc), `RPC "${rpc}" is called in code but missing from supabase/migrations/`);

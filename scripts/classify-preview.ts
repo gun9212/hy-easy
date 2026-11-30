@@ -3,6 +3,7 @@
 //        npm run classify:preview -- --titles "회사 / 제목;회사2 / 제목2"   (fixed set, for before/after comparisons; a posting id works too)
 import { createClient } from "@supabase/supabase-js";
 import { classify, type Provider } from "../src/lib/classifier";
+import { fetchAllRows } from "../src/lib/fetch-all-rows";
 import { classificationInput } from "../src/lib/normalize";
 import type { Posting } from "../src/lib/domain";
 
@@ -23,16 +24,18 @@ function database() {
 
 /** Loads postings whose "company / title" exactly matches one of the given labels, in the given order. */
 async function loadByTitles(labels: string[]): Promise<Posting[]> {
-  const { data, error } = await database().from("postings").select("id, document");
-  if (error) throw error;
+  const db = database();
+  const rows = await fetchAllRows<{ id: string; document: unknown }>((from, to) =>
+    db.from("postings").select("id, document").order("id").range(from, to),
+  );
   const byLabel = new Map<string, Posting>(
-    (data ?? []).map(row => {
+    rows.map(row => {
       const p = row.document as Posting;
       return [`${p.company} / ${p.title}`, p];
     }),
   );
   // A posting id also works as a label: company and title repeat across postings (e.g. several "Intern" rows).
-  (data ?? []).forEach(row => byLabel.set(String(row.id), row.document as Posting));
+  rows.forEach(row => byLabel.set(String(row.id), row.document as Posting));
   return labels.map(label => byLabel.get(label)).filter((p): p is Posting => Boolean(p));
 }
 

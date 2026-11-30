@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verifies that production PostgreSQL has every migration version in supabase/migrations/
-// and every RPC function called by src/ before a web deployment goes live.
+// and every RPC function called by src/ or worker/ before a web deployment goes live.
 //
 // Usage:
 //   node scripts/check-prod-migrations.mjs --list
@@ -48,9 +48,12 @@ function walkSourceFiles(dir) {
   return out;
 }
 
-export function extractRpcCalls(sourceDir) {
+/** Code that calls production RPCs: the web app and the collector. */
+export const RPC_SOURCE_DIRS = ["src", "worker"];
+
+export function extractRpcCalls(...sourceDirs) {
   const rpcs = new Set();
-  for (const file of walkSourceFiles(sourceDir)) {
+  for (const file of sourceDirs.flatMap(walkSourceFiles)) {
     const text = readFileSync(file, "utf8");
     for (const match of text.matchAll(RPC_CALL_PATTERN)) {
       rpcs.add(match[1]);
@@ -101,16 +104,15 @@ function queryLines(dbUrl, sql) {
 function main() {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const migrationsDir = path.join(rootDir, "supabase", "migrations");
-  const srcDir = path.join(rootDir, "src");
 
   const migrations = listMigrations(migrationsDir);
   const expectedVersions = migrations.map(m => m.version);
   const expectedNames = migrations.map(m => m.name);
-  const expectedRpcs = extractRpcCalls(srcDir);
+  const expectedRpcs = extractRpcCalls(...RPC_SOURCE_DIRS.map(dir => path.join(rootDir, dir)));
 
   if (process.argv.includes("--list")) {
     console.log(`Migrations (${expectedVersions.length}): ${expectedVersions.join(", ")}`);
-    console.log(`Web RPCs (${expectedRpcs.length}): ${expectedRpcs.join(", ")}`);
+    console.log(`Web and collector RPCs (${expectedRpcs.length}): ${expectedRpcs.join(", ")}`);
     return;
   }
 
@@ -155,8 +157,8 @@ function main() {
 
   console.log(
     appliedNames.length
-      ? `Production DB verified: every migration since history began (${appliedNames.length} recorded) and ${expectedRpcs.length} web RPCs are present.`
-      : `Production DB verified: all ${expectedRpcs.length} web RPCs are present (no migration history recorded).`,
+      ? `Production DB verified: every migration since history began (${appliedNames.length} recorded) and ${expectedRpcs.length} web and collector RPCs are present.`
+      : `Production DB verified: all ${expectedRpcs.length} web and collector RPCs are present (no migration history recorded).`,
   );
 }
 
