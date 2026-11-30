@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Workspace } from "@/components/workspace";
-import { assertDbSchoolUser, requireUser, HttpError } from "@/lib/auth";
+import { assertDbSchoolUser, AuthUnavailable, requireUser, HttpError } from "@/lib/auth";
 import { loadPersonal } from "@/lib/data";
 import { normalizeFilters } from "@/lib/domain";
 import { isMajor } from "@/lib/majors";
@@ -12,7 +12,8 @@ export default async function Postings({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const toLogin = (e: unknown): never => {
-    if (e instanceof HttpError) redirect(`/login${e.status === 403 ? "?error=school" : ""}`);
+    if (e instanceof HttpError && !(e instanceof AuthUnavailable))
+      redirect(`/login${e.status === 403 ? "?error=school" : ""}`);
     throw e;
   };
   const ctx = await requireUser().catch(toLogin);

@@ -16,11 +16,13 @@ import { formatDate, isBlocking, type Application, type Filters, type Posting } 
 import { sanitizeFiltersForPostings } from "@/lib/filter-options";
 import { isClosingSoon, isOpenPosting, isUnknownRecruitment } from "@/lib/posting-format";
 import { filtersFromSearchParams } from "@/lib/posting-query";
+import { userMessage } from "@/lib/user-error";
 import { searchOfFilters, shouldPushHistory, viewOfFilters } from "@/lib/workspace-history";
 import { AppSideNav, AppTopNav } from "./app-chrome";
 import { CompareDock, type View } from "./chrome";
 import { LayoutProvider } from "./layout-context";
 import { PostingsView, listTitle } from "./postings-view";
+import { DialogFailed, PanelFailed, recoverable } from "./recoverable-panel";
 import { useMajor } from "./use-major";
 import { useBodySearch } from "./use-body-search";
 import { usePostings } from "./use-postings";
@@ -31,16 +33,32 @@ import type { Major } from "@/lib/majors";
 // comparison chunks are fetched once the browser is idle so the first open does not wait on the network.
 const loadDetail = () => import("./posting-detail");
 const loadComparison = () => import("./comparison");
-const PostingDetail = dynamic(() => import("./posting-detail").then(mod => mod.PostingDetail));
-const Comparison = dynamic(() => import("./comparison").then(mod => mod.Comparison));
-const Planner = dynamic(() => import("./planner").then(mod => mod.Planner), {
-  loading: () => (
-    <Text type="supporting" role="status">
-      플래너를 불러오는 중…
-    </Text>
-  ),
-});
-const FeedbackDialog = dynamic(() => import("./feedback-dialog").then(mod => mod.FeedbackDialog));
+const PostingDetail = recoverable(
+  dynamic(() => import("./posting-detail").then(mod => mod.PostingDetail)),
+  () => loadDetail().then(mod => mod.PostingDetail),
+  ({ close }, retry) => <DialogFailed retry={retry} close={close} />,
+);
+const Comparison = recoverable(
+  dynamic(() => import("./comparison").then(mod => mod.Comparison)),
+  () => loadComparison().then(mod => mod.Comparison),
+  ({ close }, retry) => <DialogFailed retry={retry} close={close} />,
+);
+const Planner = recoverable(
+  dynamic(() => import("./planner").then(mod => mod.Planner), {
+    loading: () => (
+      <Text type="supporting" role="status">
+        플래너를 불러오는 중…
+      </Text>
+    ),
+  }),
+  () => import("./planner").then(mod => mod.Planner),
+  (_props, retry) => <PanelFailed retry={retry} />,
+);
+const FeedbackDialog = recoverable(
+  dynamic(() => import("./feedback-dialog").then(mod => mod.FeedbackDialog)),
+  () => import("./feedback-dialog").then(mod => mod.FeedbackDialog),
+  ({ close }, retry) => <DialogFailed retry={retry} close={close} />,
+);
 
 function usePreloadPanels(ready: boolean) {
   useEffect(() => {
@@ -160,7 +178,7 @@ function WorkspaceInner({
           });
         }
       } catch (e) {
-        notify(e instanceof Error ? e.message : "전공을 저장하지 못했습니다.", "error");
+        notify(userMessage(e, "전공을 저장하지 못했습니다."), "error");
       }
     },
     [chooseMajor, notify],
@@ -260,7 +278,7 @@ function WorkspaceInner({
       try {
         await toggleFavorite(id);
       } catch (e) {
-        notify(e instanceof Error ? e.message : "저장하지 못했습니다.", "error");
+        notify(userMessage(e, "저장하지 못했습니다."), "error");
       } finally {
         savingRef.current = false;
       }

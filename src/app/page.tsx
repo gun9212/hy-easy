@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { AuthUnavailable, requireUser } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 export default async function Home() {
   try {
     await requireUser();
-  } catch {
+  } catch (e) {
+    if (e instanceof AuthUnavailable) throw e;
     redirect("/login");
   }
   redirect("/postings");

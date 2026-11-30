@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pickAdminEvidence } from "@/lib/admin-evidence";
 import { ROLES, type Posting, type Role, type Classification } from "@/lib/domain";
+import { sendRequest, UserError, userMessage } from "@/lib/user-error";
 
 function reasonOf(p: Posting, saved: Classification | null): string {
   if (saved) return saved.needsReview ? "추가 검토 필요" : "저장됨";
@@ -13,7 +14,7 @@ function reasonOf(p: Posting, saved: Classification | null): string {
 
 async function save(p: Posting, role: Role, summary: string, review: boolean): Promise<Classification> {
   const evidence = pickAdminEvidence(p);
-  if (!evidence) throw new Error("원문 근거가 없습니다.");
+  if (!evidence) throw new UserError("원문 근거가 없습니다.");
   const result: Classification = {
     primaryRole: role,
     // Keep the AI's secondary roles; drop one that is now the primary role.
@@ -24,13 +25,13 @@ async function save(p: Posting, role: Role, summary: string, review: boolean): P
     // Keep the AI's major mapping; the editor changes only the role, summary and review flag.
     ...(p.classification?.majors ? { majors: p.classification.majors } : {}),
   };
-  const response = await fetch(`/api/admin/classification/${p.id}`, {
+  const response = await sendRequest(`/api/admin/classification/${p.id}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(result),
   });
   const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new Error((data as { error?: string } | null)?.error ?? "저장하지 못했습니다.");
+  if (!response.ok) throw new UserError((data as { error?: string } | null)?.error ?? "저장하지 못했습니다.");
   return result;
 }
 
@@ -82,7 +83,7 @@ export function AdminEditor({ posting: p }: { posting: Posting }) {
               setMessage("저장했습니다.");
               router.refresh();
             } catch (error) {
-              setMessage(error instanceof Error ? error.message : "저장하지 못했습니다.");
+              setMessage(userMessage(error, "저장하지 못했습니다."));
             } finally {
               setBusy(false);
             }

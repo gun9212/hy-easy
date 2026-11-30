@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatDate } from "@/lib/domain";
 import type { FeedbackFilter } from "@/lib/feedback";
+import { sendRequest, UserError, userMessage } from "@/lib/user-error";
 
 export type FeedbackItem = {
   id: string;
@@ -41,16 +42,16 @@ export function FeedbackList({ items, unread, total, allTotal, page, pageSize, f
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/admin/feedback", {
+      const response = await sendRequest("/api/admin/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
-      if (!response.ok) throw new Error(data?.error ?? "읽음 처리하지 못했습니다.");
+      if (!response.ok) throw new UserError(data?.error ?? "읽음 처리하지 못했습니다.");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "읽음 처리하지 못했습니다.");
+      setMessage(userMessage(error, "읽음 처리하지 못했습니다."));
     } finally {
       setBusy(false);
     }

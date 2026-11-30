@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { isMajor, type Major } from "@/lib/majors";
+import { sendRequest, UserError } from "@/lib/user-error";
 import type { Mode } from "./use-personal";
 
 const DEMO_MAJOR_KEY = "hy-easy-demo-major";
@@ -35,13 +36,13 @@ function writeDemoMajor(next: Major | null): void {
 }
 
 async function saveMajor(next: Major | null): Promise<void> {
-  const response = await fetch("/api/profile", {
+  const response = await sendRequest("/api/profile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ major: next }),
   });
   const data = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) throw new Error(data.error || "전공을 저장하지 못했습니다.");
+  if (!response.ok) throw new UserError(data.error || "전공을 저장하지 못했습니다.");
 }
 
 /** The student's major. Demo mode keeps it in localStorage; live mode saves it to the account first. */

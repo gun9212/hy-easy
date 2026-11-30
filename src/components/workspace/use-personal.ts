@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { APPLICATION_STATUSES, isBlocking, type Application, type ApplicationStatus } from "@/lib/domain";
+import { sendRequest, UserError } from "@/lib/user-error";
 
 export type Mode = "demo" | "live";
 export type Personal = { favoriteIds: string[]; applications: Application[] };
@@ -47,14 +48,14 @@ async function requestJson(
   body?: unknown,
   fallback = "저장하지 못했습니다.",
 ): Promise<void> {
-  const response = await fetch(
+  const response = await sendRequest(
     path,
     body === undefined
       ? { method }
       : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
   );
   const data = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) throw new Error(data.error || fallback);
+  if (!response.ok) throw new UserError(data.error || fallback);
 }
 
 /**
@@ -108,10 +109,10 @@ export function usePersonal(mode: Mode, initial: Personal) {
 
   const recordApplication = useCallback(
     async (postingId: string, status: ApplicationStatus, confirmed: boolean): Promise<void> => {
-      if (status === "rejected" && !confirmed) throw new Error("HY-WEP 탈락 처리 완료 확인란을 선택해 주세요.");
+      if (status === "rejected" && !confirmed) throw new UserError("HY-WEP 탈락 처리 완료 확인란을 선택해 주세요.");
       const otherActive = personalRef.current.applications.some(a => a.postingId !== postingId && isBlocking(a.status));
       if (otherActive && isBlocking(status))
-        throw new Error("진행 중인 지원의 HY-WEP 탈락 처리 완료를 먼저 기록해 주세요.");
+        throw new UserError("진행 중인 지원의 HY-WEP 탈락 처리 완료를 먼저 기록해 주세요.");
       if (mode === "live") await requestJson("/api/applications", "POST", { postingId, status, confirmed });
       const id = crypto.randomUUID();
       const updatedAt = new Date().toISOString();

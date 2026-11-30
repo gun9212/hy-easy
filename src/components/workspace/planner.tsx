@@ -19,6 +19,7 @@ import {
   type ApplicationStatus,
   type Posting,
 } from "@/lib/domain";
+import { userMessage } from "@/lib/user-error";
 
 type RecordFn = (postingId: string, status: ApplicationStatus, confirmed: boolean) => Promise<void>;
 type RemoveFn = (postingId: string) => Promise<void>;
@@ -66,7 +67,7 @@ function StatusPanel({
       await record(postingId, status, confirmed);
       setConfirmed(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "기록하지 못했습니다.");
+      setError(userMessage(e, "기록하지 못했습니다."));
     } finally {
       setBusy(false);
     }
@@ -224,7 +225,7 @@ function History({ postings, applications, remove }: Pick<Props, "postings" | "a
       await remove(postingId);
       setConfirmId(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "삭제하지 못했습니다.");
+      setError(userMessage(e, "삭제하지 못했습니다."));
     } finally {
       setBusyId(null);
     }
