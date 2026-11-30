@@ -41,10 +41,12 @@ type Props = {
 };
 
 export const PostingsView = memo(function PostingsView(props: Props): React.ReactElement {
-  const { postings, favoriteIds, now, textMatchIds, updateFilters } = props;
+  const { postings, favoriteIds, now, textMatchIds, updateFilters, major, filters: rawFilters } = props;
   // Ignore URL filter values absent from the loaded options, and default to deadline order as in the demo.
-  const sanitized = sanitizeFiltersForPostings(props.filters, postings);
-  const filters: Filters = { ...sanitized, sort: sanitized.sort || DEFAULT_POSTING_SORT };
+  const filters = useMemo<Filters>(() => {
+    const sanitized = sanitizeFiltersForPostings(rawFilters, postings);
+    return { ...sanitized, sort: sanitized.sort || DEFAULT_POSTING_SORT };
+  }, [rawFilters, postings]);
   const resetKey = JSON.stringify(filters);
   const newCount = useMemo(() => postings.filter(p => isNewPosting(p, now)).length, [postings, now]);
   const next = useMemo(() => nextDeadline(postings, now), [postings, now]);
@@ -54,22 +56,19 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
       updateFilters({ when: currentWhen === when ? "" : when, saved: "", role: "", q: "" }),
     [currentWhen, updateFilters],
   );
-  const filtered = queryPostings(postings, filters, { favoriteIds, major: props.major, now, textMatchIds });
+  const filtered = useMemo(
+    () => queryPostings(postings, filters, { favoriteIds, major, now, textMatchIds }),
+    [postings, filters, favoriteIds, major, now, textMatchIds],
+  );
   // With a major chosen, postings only other majors can apply to are hidden; show how many, and the narrower count.
-  const majorCounts = props.major
-    ? {
-        all: queryPostings(
-          postings,
-          { ...filters, mine: "", others: "true" },
-          { favoriteIds, major: props.major, now, textMatchIds },
-        ).length,
-        related: queryPostings(
-          postings,
-          { ...filters, mine: "true", others: "" },
-          { favoriteIds, major: props.major, now, textMatchIds },
-        ).length,
-      }
-    : null;
+  const majorCounts = useMemo(() => {
+    if (!major) return null;
+    const options = { favoriteIds, major, now, textMatchIds };
+    return {
+      all: queryPostings(postings, { ...filters, mine: "", others: "true" }, options).length,
+      related: queryPostings(postings, { ...filters, mine: "true", others: "" }, options).length,
+    };
+  }, [postings, filters, favoriteIds, major, now, textMatchIds]);
   const rowProps: RowProps = {
     postings: filtered,
     applications: props.applications,

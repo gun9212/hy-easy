@@ -1,22 +1,25 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { pickAdminEvidence } from "@/lib/admin-evidence";
 import { ROLES, type Posting, type Role, type Classification } from "@/lib/domain";
 
-function reasonOf(p: Posting): string {
+function reasonOf(p: Posting, saved: Classification | null): string {
+  if (saved) return saved.needsReview ? "추가 검토 필요" : "저장됨";
   if (!p.classification) return "미분류";
   if (p.classificationStale) return "원문 변경";
   return "AI 검토 요청";
 }
 
-async function save(p: Posting, role: Role, summary: string, review: boolean): Promise<void> {
-  const field = (["tasks", "practiceInfo", "qualifications"] as const).find(f => p[f].trim());
-  if (!field) throw new Error("원문 근거가 없습니다.");
+async function save(p: Posting, role: Role, summary: string, review: boolean): Promise<Classification> {
+  const evidence = pickAdminEvidence(p);
+  if (!evidence) throw new Error("원문 근거가 없습니다.");
   const result: Classification = {
     primaryRole: role,
     // Keep the AI's secondary roles; drop one that is now the primary role.
     secondaryRoles: (p.classification?.secondaryRoles ?? []).filter(r => r !== role),
     summary,
-    evidence: [{ field, quote: p[field].slice(0, 300) }],
+    evidence: [evidence],
     needsReview: review,
     // Keep the AI's major mapping; the editor changes only the role, summary and review flag.
     ...(p.classification?.majors ? { majors: p.classification.majors } : {}),
@@ -28,6 +31,7 @@ async function save(p: Posting, role: Role, summary: string, review: boolean): P
   });
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error((data as { error?: string } | null)?.error ?? "저장하지 못했습니다.");
+  return result;
 }
 
 export function AdminEditor({ posting: p }: { posting: Posting }) {
@@ -36,7 +40,11 @@ export function AdminEditor({ posting: p }: { posting: Posting }) {
     // Off when there is no AI result yet: an admin who picks the role has done the review.
     [review, setReview] = useState(p.classification?.needsReview ?? false),
     [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [savedFor, setSavedFor] = useState<{ posting: Posting; result: Classification } | null>(null);
+  const router = useRouter();
+  // What was just saved, until the refreshed page passes the stored version in.
+  const saved = savedFor?.posting === p ? savedFor.result : null;
   const sources: [string, string][] = [
     ["실습내용", p.tasks],
     ["자격사항", p.qualifications],
@@ -50,8 +58,8 @@ export function AdminEditor({ posting: p }: { posting: Posting }) {
           <b>{p.company}</b>
           <small>{p.title}</small>
         </span>
-        <span className="role-tag">{p.classification?.primaryRole ?? "분류 없음"}</span>
-        <span className="role-tag review">{reasonOf(p)}</span>
+        <span className="role-tag">{(saved ?? p.classification)?.primaryRole ?? "분류 없음"}</span>
+        <span className="role-tag review">{reasonOf(p, saved)}</span>
       </summary>
       <div className="admin-edit-body">
         <div className="admin-source">
@@ -69,8 +77,10 @@ export function AdminEditor({ posting: p }: { posting: Posting }) {
             setBusy(true);
             setMessage("");
             try {
-              await save(p, role, summary, review);
-              setMessage("저장했습니다. 새로고침하면 목록에 반영됩니다.");
+              const result = await save(p, role, summary, review);
+              setSavedFor({ posting: p, result });
+              setMessage("저장했습니다.");
+              router.refresh();
             } catch (error) {
               setMessage(error instanceof Error ? error.message : "저장하지 못했습니다.");
             } finally {

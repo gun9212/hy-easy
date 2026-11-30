@@ -263,7 +263,7 @@ export function remainingDays(posting: Posting, now = new Date()) {
   );
 }
 /** A quote must carry at least this many visible characters to count as evidence. */
-const MIN_QUOTE_CHARS = 4;
+export const MIN_QUOTE_CHARS = 4;
 type EvidenceField = Classification["evidence"][number]["field"];
 const EVIDENCE_FIELDS: EvidenceField[] = ["practiceInfo", "qualifications", "tasks", "attachment"];
 /**
@@ -348,7 +348,7 @@ export function verifySecondaryRoles(input: ClassificationInput, output: Classif
  * Quotes are compared ignoring all whitespace and invisible control/format characters. HY-WEP text has stray
  * ones (U+009F, "비교 /분석") that models drop or normalise when quoting. Visible characters must match in order.
  */
-function collapseWhitespace(text: string): string {
+export function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, "").replace(/[\p{Cc}\p{Cf}]/gu, "");
 }
 

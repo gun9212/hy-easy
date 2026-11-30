@@ -9,7 +9,6 @@ import { LandingShell } from "@/components/landing-shell";
 import { isPhoneRequest } from "@/lib/device";
 import { detectInAppBrowser, externalOpenUrl } from "@/lib/in-app-browser";
 import { demoEnabled, isConfigured } from "@/lib/supabase/server";
-import { readThemeMode } from "@/lib/theme-cookie";
 import "./login.css";
 
 export const dynamic = "force-dynamic";
@@ -80,10 +79,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     preconnect("https://fonts.gstatic.com", { crossOrigin: "anonymous" });
   }
   const { error } = await searchParams;
-  const [notice, theme, initialNarrow] = await Promise.all([inAppNotice(), readThemeMode(), isPhoneRequest()]);
+  const [notice, initialNarrow] = await Promise.all([inAppNotice(), isPhoneRequest()]);
   return (
     <LandingShell
-      initialTheme={theme}
       initialNarrow={initialNarrow}
       demoEnabled={demoEnabled()}
       signIn={<SignIn error={error} notice={notice} />}

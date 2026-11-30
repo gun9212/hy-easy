@@ -1,4 +1,4 @@
-import { errorResponse, HttpError, requireUser, sameOrigin } from "@/lib/auth";
+import { errorResponse, HttpError, PRIVATE_NO_STORE, requireUser, sameOrigin } from "@/lib/auth";
 import { FEEDBACK_MAX_CHARS, feedbackSchema } from "@/lib/feedback";
 
 export async function POST(request: Request) {
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     // No .select(): the sender cannot read feedback back, so the insert asks for no returned row.
     const { error } = await db.from("feedback").insert({ message: input.data.message, page: input.data.page ?? null });
     if (error) throw error;
-    return Response.json({ ok: true }, { status: 201 });
+    return Response.json({ ok: true }, { status: 201, headers: PRIVATE_NO_STORE });
   } catch (e) {
     return errorResponse(e);
   }

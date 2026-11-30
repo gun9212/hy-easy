@@ -2,7 +2,7 @@
 
 // Page chrome on Astryx: the top bar and the side navigation (AppShell folds the side nav into a menu on phones).
 import Link from "next/link";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { LogOut } from "lucide-react";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -16,7 +16,7 @@ import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { ROLES, filterPostings, isNewPosting, remainingDays, type Filters, type Posting } from "@/lib/domain";
 import { isClosingSoon, nextDeadline } from "@/lib/posting-format";
 import type { View } from "./chrome";
-import { clearStoredPostings } from "./posting-store";
+import { clearBrowserPostings } from "./clear-postings";
 import type { ThemeMode } from "@/lib/theme-mode";
 import { ThemeToggle } from "./theme-toggle";
 import type { Mode } from "./use-personal";
@@ -32,7 +32,7 @@ function LogoutButton(): React.ReactElement {
         // Drop this browser's copy of the postings before signing out, then submit as usual.
         e.preventDefault();
         const form = e.currentTarget;
-        void clearStoredPostings().finally(() => form.submit());
+        void clearBrowserPostings().finally(() => form.submit());
       }}
     >
       <IconButton type="submit" variant="ghost" size="sm" label="로그아웃" icon={<LogOut size={16} />} />
@@ -134,14 +134,25 @@ function NextDeadline({ next, now, onOpen }: { next: Posting | null; now: Date; 
 export const AppSideNav = memo(function AppSideNav(props: SideNavProps): React.ReactElement {
   const { view, filters, postings, now, navigate } = props;
   // Same rule as the list: primary or secondary role, closed postings included.
-  const roleCount = (role: string) => filterPostings(postings, { role }).length;
+  const roleCounts = useMemo(
+    () => new Map(ROLES.map(role => [role, filterPostings(postings, { role }).length])),
+    [postings],
+  );
+  const { closingSoon, fresh, next } = useMemo(
+    () => ({
+      closingSoon: postings.filter(p => isClosingSoon(p, now)).length,
+      fresh: postings.filter(p => isNewPosting(p, now)).length,
+      next: nextDeadline(postings, now),
+    }),
+    [postings, now],
+  );
   const listView = view === "postings";
   const when = (filters.when ?? "") as When;
   return (
     <SideNav
       footer={
         <VStack gap={2}>
-          <NextDeadline next={nextDeadline(postings, now)} now={now} onOpen={props.onOpen} />
+          <NextDeadline next={next} now={now} onOpen={props.onOpen} />
           <Button variant="ghost" size="sm" label="피드백 보내기" onClick={props.onFeedback} />
           <Button
             variant="ghost"
@@ -171,13 +182,13 @@ export const AppSideNav = memo(function AppSideNav(props: SideNavProps): React.R
           label="마감 임박"
           isSelected={listView && when === "soon"}
           onClick={() => props.selectWhen("soon")}
-          endContent={<Count value={postings.filter(p => isClosingSoon(p, now)).length} isStrong />}
+          endContent={<Count value={closingSoon} isStrong />}
         />
         <SideNavItem
           label="신규 공고"
           isSelected={listView && when === "new"}
           onClick={() => props.selectWhen("new")}
-          endContent={<Count value={postings.filter(p => isNewPosting(p, now)).length} />}
+          endContent={<Count value={fresh} />}
         />
       </SideNavSection>
       <SideNavSection title="내 활동">
@@ -203,7 +214,7 @@ export const AppSideNav = memo(function AppSideNav(props: SideNavProps): React.R
             size="sm"
             isSelected={listView && filters.role === role}
             onClick={() => props.selectRole(role)}
-            endContent={<Count value={roleCount(role)} isDimmedAtZero />}
+            endContent={<Count value={roleCounts.get(role) ?? 0} isDimmedAtZero />}
           />
         ))}
       </SideNavSection>

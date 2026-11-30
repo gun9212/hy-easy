@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { AstryxLocale } from "@/components/astryx-locale";
 import { SiteAnalytics } from "@/components/site-analytics";
+import { ThemeModeProvider } from "@/components/theme-mode-provider";
 import { readThemeMode } from "@/lib/theme-cookie";
 import "./pretendard.css";
 import "./globals.css";
@@ -45,7 +46,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="ko" data-theme={theme === "system" ? undefined : theme} suppressHydrationWarning>
       <body>
-        <AstryxLocale>{children}</AstryxLocale>
+        <ThemeModeProvider initialMode={theme}>
+          <AstryxLocale>{children}</AstryxLocale>
+        </ThemeModeProvider>
         <SiteAnalytics />
       </body>
     </html>

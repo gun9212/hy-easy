@@ -9,7 +9,8 @@ import {
   type PostingsViewState,
   type SyncResponse,
 } from "@/lib/posting-sync";
-import { clearStoredPostings, readStoredPostings, writeStoredPostings } from "./posting-store";
+import { clearBrowserPostings } from "./clear-postings";
+import { readStoredPostings, writeStoredPostings } from "./posting-store";
 import type { Mode } from "./use-personal";
 
 /** An open tab checks for changes this often while visible (the collector runs every ten minutes). */
@@ -57,7 +58,7 @@ export function usePostings(mode: Mode, initial: Posting[] | null): PostingsStat
       syncBrowserPostings({
         readStored: readStoredPostings,
         writeStored: writeStoredPostings,
-        clearStored: clearStoredPostings,
+        clearStored: clearBrowserPostings,
         fetchSync,
       })
         .then(outcome => {

@@ -10,6 +10,10 @@ export class HttpError extends Error {
     super(message);
   }
 }
+/** For every response that depends on the signed-in user, even when src/proxy.ts did not run. */
+export const PRIVATE_NO_STORE = { "Cache-Control": "private, no-store" };
+/** Postgres foreign_key_violation: the posting a write refers to was deleted. */
+export const FOREIGN_KEY_VIOLATION = "23503";
 export type SessionUser = { id: string; email: string; user_metadata: Record<string, unknown> };
 
 /**
@@ -35,7 +39,9 @@ export async function assertDbSchoolUser(db: Pick<SupabaseClient, "rpc">): Promi
 }
 export async function requireAdmin() {
   const ctx = await requireUser();
-  const { data } = await ctx.db.from("admins").select("user_id").eq("user_id", ctx.user.id).maybeSingle();
+  const { data, error } = await ctx.db.from("admins").select("user_id").eq("user_id", ctx.user.id).maybeSingle();
+  // A failed lookup is an outage (500), not a missing permission (403).
+  if (error) throw new Error(error.message);
   if (!data) throw new HttpError(403, "관리자 권한이 필요합니다.");
   return ctx;
 }
@@ -91,6 +97,10 @@ export function sameOrigin(request: Request) {
   if (!isSameOrigin(request)) throw new HttpError(403, "허용되지 않은 요청입니다.");
 }
 export function errorResponse(error: unknown) {
-  if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
-  return Response.json({ error: "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." }, { status: 500 });
+  if (error instanceof HttpError)
+    return Response.json({ error: error.message }, { status: error.status, headers: PRIVATE_NO_STORE });
+  return Response.json(
+    { error: "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." },
+    { status: 500, headers: PRIVATE_NO_STORE },
+  );
 }

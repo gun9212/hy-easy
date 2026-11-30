@@ -1,5 +1,5 @@
-import { z } from "zod";
-import { requireUser, sameOrigin, errorResponse, HttpError } from "@/lib/auth";
+import { requireUser, sameOrigin, errorResponse, HttpError, PRIVATE_NO_STORE } from "@/lib/auth";
+import { z } from "@/lib/zod";
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,7 +9,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     if (!parsed.success) throw new HttpError(400, "올바른 공고를 선택해 주세요.");
     const { error } = await db.rpc("delete_application", { p_posting: parsed.data });
     if (error) throw error;
-    return Response.json({ ok: true });
+    return Response.json({ ok: true }, { headers: PRIVATE_NO_STORE });
   } catch (e) {
     return errorResponse(e);
   }
