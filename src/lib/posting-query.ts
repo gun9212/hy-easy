@@ -3,7 +3,7 @@
 import { filterPostings, isRole, normalizeFilters, type Filters, type Posting } from "./domain";
 import { sanitizeFiltersForPostings } from "./filter-options";
 import type { Major } from "./majors";
-import { matchesWhen } from "./posting-format";
+import { isClosedPosting, matchesWhen } from "./posting-format";
 
 export const DEFAULT_POSTING_SORT = "deadline" as const;
 
@@ -43,7 +43,8 @@ export function queryPostings(
   const { favoriteIds = [], major = null, now = new Date(), textMatchIds = null } = options;
   const sanitized = sanitizeFiltersForPostings(rawFilters, postings);
   const filters: Filters = { ...sanitized, sort: sanitized.sort || DEFAULT_POSTING_SORT };
-  return filterPostings(postings, filters, favoriteIds, major, textMatchIds).filter(p =>
-    matchesWhen(p, filters.when, now),
+  const hideClosed = filters.closed === "hide";
+  return filterPostings(postings, filters, favoriteIds, major, textMatchIds).filter(
+    p => matchesWhen(p, filters.when, now) && !(hideClosed && isClosedPosting(p, now)),
   );
 }

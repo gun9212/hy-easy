@@ -8,6 +8,11 @@ export function isOpenPosting(posting: Posting, now: Date): boolean {
   return posting.recruitment === "open" && eligibility(posting, [], now).status !== "closed";
 }
 
+/** Recruitment has ended: the same rule as the "마감된 공고" group and the detail's 모집 마감 label. */
+export function isClosedPosting(posting: Posting, now: Date): boolean {
+  return eligibility(posting, [], now).status === "closed";
+}
+
 /** Non-closed posting whose recruitment status could not be confirmed from the source text. */
 export function isUnknownRecruitment(posting: Posting, now: Date): boolean {
   return posting.recruitment === "unknown" && eligibility(posting, [], now).status !== "closed";
