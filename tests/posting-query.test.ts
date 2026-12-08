@@ -121,3 +121,39 @@ describe("queryPostings parity between /api/postings and PostingsView", () => {
     assert.equal(listTitle({ when: "new" }), "신규 공고");
   });
 });
+
+describe("hiding closed postings (?closed=hide)", () => {
+  const base = samplePostings[0];
+  const posting = (id: string, recruitment: Posting["recruitment"], date: string, firstSeenAt: string): Posting => ({
+    ...base,
+    id,
+    recruitment,
+    deadline: { raw: date, at: `${date}T18:00:00+09:00`, date, precision: "minute" },
+    firstSeenAt,
+  });
+  const items: Posting[] = [
+    posting("open", "open", "2026-11-20", "2026-11-01T09:00:00+09:00"),
+    posting("unknown", "unknown", "2026-11-21", "2026-11-02T09:00:00+09:00"),
+    posting("closed-by-source", "closed", "2026-11-25", "2026-11-03T09:00:00+09:00"),
+    posting("past-deadline", "open", "2026-11-09", "2026-11-04T09:00:00+09:00"),
+  ];
+
+  it("leaves closed postings out in every sort but keeps unconfirmed ones", () => {
+    for (const sort of ["deadline", "stipend", "latest"]) {
+      const ids = queryPostings(items, { closed: "hide", sort }, { now }).map(p => p.id);
+      assert.deepEqual(ids.sort(), ["open", "unknown"], sort);
+    }
+    assert.equal(queryPostings(items, {}, { now }).length, 4);
+  });
+
+  it("applies to saved postings too", () => {
+    const favoriteIds = ["open", "past-deadline"];
+    const ids = queryPostings(items, { saved: "true", closed: "hide" }, { favoriteIds, now }).map(p => p.id);
+    assert.deepEqual(ids, ["open"]);
+  });
+
+  it("reads only closed=hide from the URL", () => {
+    assert.deepEqual(filtersFromSearchParams(new URLSearchParams("closed=hide")), { closed: "hide" });
+    assert.deepEqual(filtersFromSearchParams(new URLSearchParams("closed=true")), {});
+  });
+});

@@ -267,6 +267,8 @@ function WorkspaceInner({
         if (saved) base.saved = saved;
         if (next === "planner" && postingId) base.posting = postingId;
         if (prev.sort) base.sort = prev.sort;
+        // Hiding closed postings is a standing preference, like the sort, so it carries across tabs.
+        if (prev.closed) base.closed = prev.closed;
         return base;
       });
     });

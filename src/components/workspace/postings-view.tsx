@@ -90,6 +90,7 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
       filters.location ||
       filters.duration ||
       filters.stipend ||
+      filters.closed === "hide" ||
       filters.mine === "true",
   );
   const hiddenByMajorOnly = savedFiltered && !hasSearchOrFilter && Boolean(props.major) && filters.others !== "true";
@@ -159,6 +160,7 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
                     stipend: "",
                     mine: "",
                     others: "",
+                    closed: "",
                   })
                 }
               />

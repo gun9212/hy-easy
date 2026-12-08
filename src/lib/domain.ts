@@ -366,6 +366,8 @@ export type Filters = {
   mine?: string;
   /** "true": keep postings restricted to other majors when a major is chosen (hidden by default). */
   others?: string;
+  /** "hide": leave out postings whose recruitment has ended (the "마감된 공고" group), whatever the sort. */
+  closed?: string;
   /** Pre-selected posting id when opening the planner from a posting detail. */
   posting?: string;
   /** The posting whose detail is open, so a detail can be linked to and closed with Back. */
@@ -384,6 +386,7 @@ const FILTER_KEYS: (keyof Filters)[] = [
   "when",
   "mine",
   "others",
+  "closed",
   "posting",
   "open",
   "page",
@@ -415,6 +418,7 @@ export function normalizeFilters(raw: Record<string, string | string[] | undefin
     if (key === "when" && !WHEN_VALUES.has(first)) continue;
     if (key === "saved" && !SAVED_VALUES.has(first)) continue;
     if ((key === "mine" || key === "others") && first !== "true") continue;
+    if (key === "closed" && first !== "hide") continue;
     if ((key === "duration" || key === "stipend" || key === "page") && !POSITIVE_INT.test(first)) continue;
     if ((key === "open" || key === "posting") && !POSTING_ID.test(first)) continue;
     filters[key] = first;

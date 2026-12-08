@@ -150,6 +150,11 @@ export const ListFilters = memo(function ListFilters(props: Props): React.ReactE
             <SegmentedControlItem key={value} value={value} label={label} />
           ))}
         </SegmentedControl>
+        <CheckboxInput
+          label="마감된 공고 숨기기"
+          value={filters.closed === "hide"}
+          onChange={checked => startTransition(() => updateFilters({ closed: checked ? "hide" : "" }))}
+        />
         <Button
           variant="ghost"
           label={active ? `필터 더보기 (${active})` : "필터 더보기"}
