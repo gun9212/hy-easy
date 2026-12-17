@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { filterPostings, ROLES, type Posting } from "../src/lib/domain";
-import { ALL_TERMS, currentTerms, sanitizeFiltersForPostings } from "../src/lib/filter-options";
+import { ALL_TERMS, betweenRounds, currentTerms, sanitizeFiltersForPostings } from "../src/lib/filter-options";
 import { matchesWhen } from "../src/lib/posting-format";
 import { DEFAULT_POSTING_SORT, filtersFromSearchParams, listTitle, queryPostings } from "../src/lib/posting-query";
 import { samplePostings } from "../src/lib/sample";
@@ -202,6 +202,13 @@ describe("terms: past recruitment rounds stay out of the default list", () => {
         .sort(),
       ["s-1", "s-2"],
     );
+  });
+
+  it("says when no round is recruiting, and which one ended last", () => {
+    assert.equal(betweenRounds(items, now), null);
+    assert.equal(betweenRounds([], now), null);
+    assert.deepEqual(betweenRounds(items, new Date("2026-12-01T12:00:00+09:00")), { lastTerm: "2027-1학기" });
+    assert.deepEqual(betweenRounds(winter, now), { lastTerm: "2026-겨울" });
   });
 
   it("changes nothing while there is one term, or several still recruiting", () => {

@@ -72,6 +72,16 @@ export function currentTerms(postings: readonly Posting[], now = new Date()): Se
   return new Set([latest.term]);
 }
 
+/**
+ * Between recruitment rounds: postings exist but none is still open. Names the round that ended last (the one
+ * listed by default), or null while a round is recruiting or nothing has been collected.
+ */
+export function betweenRounds(postings: readonly Posting[], now = new Date()): { lastTerm: string } | null {
+  if (!postings.length || postings.some(p => !isClosedPosting(p, now))) return null;
+  const [lastTerm] = currentTerms(postings, now);
+  return { lastTerm };
+}
+
 export function termOptions(postings: readonly Posting[]): Option[] {
   return countedOptions(
     postings.map(p => p.term),

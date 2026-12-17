@@ -1,13 +1,14 @@
 "use client";
 
 import { memo, useCallback, useMemo } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { isNewPosting, type Application, type Filters, type Posting } from "@/lib/domain";
-import { sanitizeFiltersForPostings } from "@/lib/filter-options";
+import { betweenRounds, sanitizeFiltersForPostings } from "@/lib/filter-options";
 import { nextDeadline } from "@/lib/posting-format";
 import { DEFAULT_POSTING_SORT, listTitle, queryPostings } from "@/lib/posting-query";
 import type { Major } from "@/lib/majors";
@@ -50,6 +51,7 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
   const resetKey = JSON.stringify(filters);
   const newCount = useMemo(() => postings.filter(p => isNewPosting(p, now)).length, [postings, now]);
   const next = useMemo(() => nextDeadline(postings, now), [postings, now]);
+  const pause = useMemo(() => betweenRounds(postings, now), [postings, now]);
   const currentWhen = filters.when;
   const handleSelectSummary = useCallback(
     (when: "open" | "soon" | "new") =>
@@ -97,6 +99,15 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
   return (
     <VStack gap={4}>
       {/* With nothing saved yet the counts and filters have nothing to act on, so the empty state comes first. */}
+      {/* Between rounds every posting has closed; say so, so an all-closed list does not look broken. */}
+      {pause && !savedView && (
+        <Banner
+          status="info"
+          title="지금은 모집 중인 회차가 없어요"
+          description={`${pause.lastTerm} 모집이 모두 끝났어요. 다음 회차 공고가 HY-WEP에 올라오면 이곳에 자동으로 보여 드려요. 지난 공고는 아래에서 계속 볼 수 있어요.`}
+          collapsible={false}
+        />
+      )}
       {!savedEmpty && (
         <>
           <SummaryCards
