@@ -6,6 +6,12 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 /** The whole session check. supabase-js alone retries a failing token refresh for up to 30 s. */
 export const SESSION_TIMEOUT_MS = 5_000;
 
+/**
+ * Database options for every web client. supabase-js retries a failed read up to 3 times, 1, 2 and 4 s apart, and
+ * counts the time limit above as a failure, so one stuck read could hold a page for about 47 s instead of 10 s.
+ */
+export const DB_OPTIONS = { retry: false } as const;
+
 export class DeadlineError extends Error {
   readonly code = "TIMEOUT";
 }

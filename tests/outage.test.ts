@@ -9,7 +9,7 @@ import { performLogout } from "../src/lib/auth-cookies";
 import { pickCachedPosting, POSTING_CACHE_VERSION } from "../src/lib/posting-cache-fields";
 import { buildSync, parseSyncResponse, SyncHttpError } from "../src/lib/posting-sync";
 import { samplePostings } from "../src/lib/sample";
-import { checkSession, supabaseFetch } from "../src/lib/supabase/session";
+import { checkSession, DB_OPTIONS, supabaseFetch } from "../src/lib/supabase/session";
 import { sendRequest, UserError, userMessage } from "../src/lib/user-error";
 import { isRecord } from "../src/components/workspace/posting-store";
 
@@ -58,6 +58,33 @@ test("a request stops at its time limit, and refreshes share one", () =>
     const send = supabaseFetch(counting, 5_000, 20);
     for (let i = 0; i < 3; i += 1) await assert.rejects(send(REFRESH), { name: "TimeoutError" });
     assert.equal(sent, 1);
+  }));
+
+test("a failed database read is not retried, so the time limit still holds", () =>
+  keepAlive(async () => {
+    let sent = 0;
+    const counting = (answer: typeof fetch) =>
+      ((input, init) => {
+        sent += 1;
+        return answer(input, init);
+      }) as typeof fetch;
+    const read = (send: typeof fetch) =>
+      createServerClient(BASE, "test", {
+        db: DB_OPTIONS,
+        global: { fetch: send },
+        cookies: { getAll: () => [], setAll: () => {} },
+      })
+        .from("postings")
+        .select("id");
+
+    assert.equal((await read(supabaseFetch(counting(reply(503))))).status, 503);
+    assert.equal(sent, 1);
+
+    sent = 0;
+    const started = Date.now();
+    assert.ok((await read(supabaseFetch(counting(hangs), 20))).error);
+    assert.equal(sent, 1);
+    assert.ok(Date.now() - started < 500, "no backoff wait after the time limit");
   }));
 
 test("checkSession keeps an outage apart from being signed out", async () => {
