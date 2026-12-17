@@ -13,6 +13,7 @@ import {
   normalizeDetail,
   normalizeLabel,
   pageNumber,
+  scheduleIdsFromHandlers,
   type DetailFields,
   type ListRow,
 } from "./hywep-fields";
@@ -141,6 +142,15 @@ export async function readScheduleUrls(page: Page, s: Selectors, override: strin
   ];
   if (!ids.every(id => /^\d+$/.test(id))) throw new Error("CURRENT_SCHEDULE_NOT_FOUND");
   return ids.map(id => listUrl(s.listUrlTemplate, id, 0));
+}
+
+/**
+ * Term ids on the list page's term cards, past and current. Only read to notice a new round; a page without such
+ * cards gives [] and collection goes on as before.
+ */
+export async function readScheduleCardIds(page: Page): Promise<string[]> {
+  const handlers = await attributes(page.locator('[onclick*="schedule("]'), "onclick").catch(() => []);
+  return scheduleIdsFromHandlers(handlers);
 }
 
 async function readRow(row: Locator, s: Selectors, index: ReturnType<typeof columnIndex>): Promise<ListRow> {

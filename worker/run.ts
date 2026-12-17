@@ -23,6 +23,7 @@ import {
   readAttachment,
   readDetail,
   readListPage,
+  readScheduleCardIds,
   readScheduleUrls,
   selectorsSchema,
   SessionExpired,
@@ -40,7 +41,7 @@ import {
   type LoginGuard,
 } from "./portal-login";
 import { loadSession, saveSession, sessionLocation } from "./session-store";
-import { listRowHash } from "./hywep-fields";
+import { listRowHash, newerSchedules } from "./hywep-fields";
 import { planListSync } from "./list-sync";
 import { requeueStalePrompts } from "./requeue";
 import { withAttachment } from "./attachments";
@@ -228,6 +229,14 @@ try {
       await openHywep(page, startUrl);
       state.queue = await readScheduleUrls(page, selectors, parseScheduleOverride(process.env.HYWEP_SCHEDULES));
       state.schedulesLoaded = true;
+      // A new round can open while HY-WEP still selects the old one by default. Report it instead of guessing:
+      // the operator adds it with HYWEP_SCHEDULES (docs/HYWEP-STRUCTURE.md §2).
+      const collecting = state.queue.map(url => new URL(url).searchParams.get("schedule") ?? "").filter(Boolean);
+      const newer = newerSchedules(await readScheduleCardIds(page), collecting);
+      if (newer.length)
+        console.error(
+          JSON.stringify({ severity: "WARNING", event: "newer_schedule_found", schedules: newer, collecting }),
+        );
     } else break;
     // A posting missing from the list is never interpreted as closure; it is simply left unchanged.
     // Checkpoint after every successful list/detail operation, before process termination.

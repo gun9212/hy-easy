@@ -15,6 +15,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { ROLES, filterPostings, isNewPosting, remainingDays, type Filters, type Posting } from "@/lib/domain";
 import { isClosingSoon, nextDeadline } from "@/lib/posting-format";
+import { postingsInTermScope } from "@/lib/posting-query";
 import type { View } from "./chrome";
 import { clearBrowserPostings } from "./clear-postings";
 import type { ThemeMode } from "@/lib/theme-mode";
@@ -133,18 +134,19 @@ function NextDeadline({ next, now, onOpen }: { next: Posting | null; now: Date; 
 
 export const AppSideNav = memo(function AppSideNav(props: SideNavProps): React.ReactElement {
   const { view, filters, postings, now, navigate } = props;
-  // Same rule as the list: primary or secondary role, closed postings included.
+  // Same rule as the list: current recruitment rounds only, primary or secondary role, closed postings included.
+  const scoped = useMemo(() => postingsInTermScope(postings, {}, now), [postings, now]);
   const roleCounts = useMemo(
-    () => new Map(ROLES.map(role => [role, filterPostings(postings, { role }).length])),
-    [postings],
+    () => new Map(ROLES.map(role => [role, filterPostings(scoped, { role }).length])),
+    [scoped],
   );
   const { closingSoon, fresh, next } = useMemo(
     () => ({
-      closingSoon: postings.filter(p => isClosingSoon(p, now)).length,
-      fresh: postings.filter(p => isNewPosting(p, now)).length,
-      next: nextDeadline(postings, now),
+      closingSoon: scoped.filter(p => isClosingSoon(p, now)).length,
+      fresh: scoped.filter(p => isNewPosting(p, now)).length,
+      next: nextDeadline(scoped, now),
     }),
-    [postings, now],
+    [scoped, now],
   );
   const listView = view === "postings";
   const when = (filters.when ?? "") as When;
@@ -170,7 +172,7 @@ export const AppSideNav = memo(function AppSideNav(props: SideNavProps): React.R
           label="전체 공고"
           isSelected={listView && !when && !filters.role}
           onClick={() => props.selectWhen("")}
-          endContent={<Count value={postings.length} />}
+          endContent={<Count value={scoped.length} />}
         />
         <SideNavItem
           label="모집 중"

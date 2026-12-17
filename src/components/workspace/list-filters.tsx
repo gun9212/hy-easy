@@ -10,7 +10,14 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MAX_SEARCH_QUERY_CHARS, ROLES, type Filters, type Posting } from "@/lib/domain";
-import { durationOptions, regionOptions, stipendOptions, termOptions, type Option } from "@/lib/filter-options";
+import {
+  ALL_TERMS,
+  durationOptions,
+  regionOptions,
+  stipendOptions,
+  termOptions,
+  type Option,
+} from "@/lib/filter-options";
 import { SEOUL_COLLEGES, isMajor, type Major } from "@/lib/majors";
 
 /** Counts behind the major options: without the major restriction, and with "내 전공 관련만". */
@@ -42,12 +49,19 @@ function toOptions(options: readonly Option[]): { value: string; label: string }
   return options.map(([value, label]) => ({ value, label }));
 }
 
-function Filter(props: { label: string; value: string; options: readonly Option[]; onChange: (v: string) => void }) {
+function Filter(props: {
+  label: string;
+  value: string;
+  options: readonly Option[];
+  onChange: (v: string) => void;
+  /** What the empty choice means, when it is not "all". */
+  placeholder?: string;
+}) {
   return (
     <Selector
       label={props.label}
       isLabelHidden
-      placeholder={`${props.label} 전체`}
+      placeholder={props.placeholder ?? `${props.label} 전체`}
       options={toOptions(props.options)}
       value={props.value || null}
       onChange={v => props.onChange(v ?? "")}
@@ -74,6 +88,12 @@ function Checks({ filters, updateFilters, majorCounts }: Pick<Props, "filters" |
   );
 }
 
+/** Each term, plus "전체 회차" once past rounds exist: without a choice only the current rounds are listed. */
+function termChoices(postings: readonly Posting[]): Option[] {
+  const terms = termOptions(postings);
+  return terms.length > 1 ? [[ALL_TERMS, `전체 회차 (${postings.length})`], ...terms] : terms;
+}
+
 /** Filters behind "필터 더보기": how many are set, so the button can say so. */
 function extraCount(filters: Filters): number {
   return (
@@ -88,7 +108,7 @@ export const ListFilters = memo(function ListFilters(props: Props): React.ReactE
   const { postings, filters, updateFilters, majorCounts } = props;
   const options = useMemo(
     () => ({
-      terms: termOptions(postings),
+      terms: termChoices(postings),
       regions: regionOptions(postings),
       durations: durationOptions(postings),
       stipends: stipendOptions(postings),
@@ -171,6 +191,7 @@ export const ListFilters = memo(function ListFilters(props: Props): React.ReactE
             label="학기"
             value={filters.term ?? ""}
             options={options.terms}
+            placeholder="현재 모집 회차"
             onChange={term => startTransition(() => updateFilters({ term }))}
           />
           <Filter

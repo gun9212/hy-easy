@@ -201,3 +201,48 @@ resource "google_monitoring_alert_policy" "classification_failing" {
   }
   depends_on = [google_project_service.api]
 }
+
+resource "google_logging_metric" "newer_schedule_found" {
+  name   = "hy-easy-newer-schedule-found"
+  filter = "${local.job_filter} AND jsonPayload.event = \"newer_schedule_found\""
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+  depends_on = [google_project_service.api]
+}
+
+# The collector reads only the term HY-WEP selects by default. A newer term card means a round it is not collecting.
+resource "google_monitoring_alert_policy" "newer_schedule_found" {
+  display_name          = "HY-Easy 새 현장실습 회차 감지"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.operator.id]
+  conditions {
+    display_name = "수집하지 않는 새 회차 카드가 보임"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_job\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.newer_schedule_found.name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period     = "3600s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+  alert_strategy {
+    auto_close           = "86400s"
+    notification_prompts = ["OPENED", "CLOSED"]
+  }
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      HY-WEP 목록에 지금 수집하는 회차보다 새로운 회차 카드가 보입니다. 새 회차 공고가 수집되지 않고 있을 수 있습니다.
+      - Cloud Run 작업 로그의 newer_schedule_found 메시지에서 회차 번호(schedules)와 지금 수집하는 회차(collecting)를 확인합니다.
+      - HY-WEP에서 그 회차가 모집 중인지 확인하고, 맞으면 수집기 환경 변수 HYWEP_SCHEDULES에 두 회차를 모두 넣습니다(예: 119,120).
+      - HY-WEP 기본 선택이 새 회차로 바뀌면 HYWEP_SCHEDULES를 비웁니다.
+    EOT
+  }
+  depends_on = [google_project_service.api]
+}

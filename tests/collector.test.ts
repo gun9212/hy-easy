@@ -32,9 +32,11 @@ import {
   hasNextPage,
   listFields,
   listRowHash,
+  newerSchedules,
   normalizeDetail,
   pageNumber,
   recruitmentStatus,
+  scheduleIdsFromHandlers,
   termName,
   type DetailFields,
   type ListRow,
@@ -460,5 +462,21 @@ describe("수집기 설정", () => {
   });
   it("선택자 파일은 모든 키와 {id} 템플릿이 필요", () => {
     assert.throws(() => selectorsSchema.parse({ verified: true }));
+  });
+});
+
+describe("새 회차 감지", () => {
+  it("회차 카드의 onclick에서 회차 번호를 읽는다", () => {
+    assert.deepEqual(
+      scheduleIdsFromHandlers(["schedule(116);", "schedule( 119 )", null, "goPage(2)", "schedule(119);"]),
+      ["116", "119"],
+    );
+  });
+  it("수집 중인 회차보다 번호가 큰 카드만 새 회차로 본다", () => {
+    assert.deepEqual(newerSchedules(["116", "117", "118", "119"], ["119"]), []);
+    assert.deepEqual(newerSchedules(["118", "119", "120", "121"], ["119"]), ["120", "121"]);
+    assert.deepEqual(newerSchedules(["119", "120"], ["119", "120"]), []);
+    assert.deepEqual(newerSchedules([], ["119"]), []);
+    assert.deepEqual(newerSchedules(["120"], []), []);
   });
 });

@@ -1,5 +1,6 @@
 // Filter choices derived from the postings actually loaded, instead of hard-coded sample values.
 import { isRole, type Filters, type Posting } from "./domain";
+import { isClosedPosting } from "./posting-format";
 
 export type Option = readonly [value: string, label: string];
 
@@ -57,6 +58,20 @@ function countedOptions(values: readonly string[], label: (value: string) => str
     .map(([value, count]) => [value, `${label(value)} (${count})`] as const);
 }
 
+/** ?term=all: every recruitment round, past ones included. Without ?term only the current rounds are listed. */
+export const ALL_TERMS = "all";
+
+/**
+ * The recruitment rounds (HY-WEP terms) a student sees by default: those with a posting still open. Between rounds,
+ * when every posting has closed, the round seen most recently.
+ */
+export function currentTerms(postings: readonly Posting[], now = new Date()): Set<string> {
+  const open = new Set(postings.filter(p => !isClosedPosting(p, now)).map(p => p.term));
+  if (open.size || !postings.length) return open;
+  const latest = postings.reduce((a, b) => (b.firstSeenAt > a.firstSeenAt ? b : a));
+  return new Set([latest.term]);
+}
+
 export function termOptions(postings: readonly Posting[]): Option[] {
   return countedOptions(
     postings.map(p => p.term),
@@ -99,7 +114,7 @@ export function sanitizeFiltersForPostings(filters: Filters, postings: readonly 
   const next: Filters = { ...filters };
   if (next.role && !isRole(next.role)) delete next.role;
   if (postings.length === 0) return next;
-  if (next.term && !termOptions(postings).some(([v]) => v === next.term)) delete next.term;
+  if (next.term && next.term !== ALL_TERMS && !termOptions(postings).some(([v]) => v === next.term)) delete next.term;
   if (next.location && !regionOptions(postings).some(([v]) => v === next.location)) delete next.location;
   if (next.duration && !durationOptions(postings).some(([v]) => v === next.duration)) delete next.duration;
   if (next.stipend && !stipendOptions(postings).some(([v]) => v === next.stipend)) delete next.stipend;

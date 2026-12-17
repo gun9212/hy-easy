@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { filterPostings, ROLES, type Posting } from "../src/lib/domain";
-import { sanitizeFiltersForPostings } from "../src/lib/filter-options";
+import { ALL_TERMS, currentTerms, sanitizeFiltersForPostings } from "../src/lib/filter-options";
 import { matchesWhen } from "../src/lib/posting-format";
 import { DEFAULT_POSTING_SORT, filtersFromSearchParams, listTitle, queryPostings } from "../src/lib/posting-query";
 import { samplePostings } from "../src/lib/sample";
@@ -155,5 +155,57 @@ describe("hiding closed postings (?closed=hide)", () => {
   it("reads only closed=hide from the URL", () => {
     assert.deepEqual(filtersFromSearchParams(new URLSearchParams("closed=hide")), { closed: "hide" });
     assert.deepEqual(filtersFromSearchParams(new URLSearchParams("closed=true")), {});
+  });
+});
+
+describe("terms: past recruitment rounds stay out of the default list", () => {
+  const base = samplePostings[0];
+  const posting = (id: string, term: string, date: string, recruitment: Posting["recruitment"] = "open"): Posting => ({
+    ...base,
+    id,
+    term,
+    recruitment,
+    deadline: { raw: date, at: `${date}T18:00:00+09:00`, date, precision: "minute" },
+    firstSeenAt: `${date}T09:00:00+09:00`,
+  });
+  const winter = [posting("w-1", "2026-겨울", "2026-11-01"), posting("w-2", "2026-겨울", "2026-11-05", "closed")];
+  const spring = [posting("s-1", "2027-1학기", "2026-11-20"), posting("s-2", "2027-1학기", "2026-11-08")];
+  const items = [...winter, ...spring];
+  const ids = (filters: Parameters<typeof queryPostings>[1], favoriteIds: string[] = []) =>
+    queryPostings(items, filters, { now, favoriteIds })
+      .map(p => p.id)
+      .sort();
+
+  it("shows only terms that still have an open posting", () => {
+    assert.deepEqual([...currentTerms(items, now)], ["2027-1학기"]);
+    assert.deepEqual(ids({}), ["s-1", "s-2"]);
+    assert.deepEqual(ids({ sort: "latest", role: base.classification!.primaryRole }), ["s-1", "s-2"]);
+  });
+
+  it("shows every term or a past one on request", () => {
+    assert.deepEqual(ids({ term: ALL_TERMS }), ["s-1", "s-2", "w-1", "w-2"]);
+    assert.deepEqual(ids({ term: "2026-겨울" }), ["w-1", "w-2"]);
+    assert.equal(sanitizeFiltersForPostings({ term: ALL_TERMS }, items).term, ALL_TERMS);
+    assert.deepEqual(filtersFromSearchParams(new URLSearchParams("term=all")), { term: ALL_TERMS });
+  });
+
+  it("keeps saved postings from any term", () => {
+    assert.deepEqual(ids({ saved: "true" }, ["w-1", "s-1"]), ["s-1", "w-1"]);
+  });
+
+  it("between rounds, when every term is closed, shows the latest one", () => {
+    const later = new Date("2026-12-01T12:00:00+09:00");
+    assert.deepEqual([...currentTerms(items, later)], ["2027-1학기"]);
+    assert.deepEqual(
+      queryPostings(items, {}, { now: later })
+        .map(p => p.id)
+        .sort(),
+      ["s-1", "s-2"],
+    );
+  });
+
+  it("changes nothing while there is one term, or several still recruiting", () => {
+    assert.equal(queryPostings(winter, {}, { now }).length, 2);
+    assert.equal(queryPostings(samplePostings, {}, { now }).length, samplePostings.length);
   });
 });

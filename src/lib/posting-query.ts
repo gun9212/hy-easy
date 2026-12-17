@@ -1,7 +1,7 @@
 // Shared posting list query used by both /api/postings and PostingsView so API and screen always agree
 // on major filtering, recruitment-window ("when") filtering, and the default deadline sort.
 import { filterPostings, isRole, normalizeFilters, type Filters, type Posting } from "./domain";
-import { sanitizeFiltersForPostings } from "./filter-options";
+import { ALL_TERMS, currentTerms, sanitizeFiltersForPostings } from "./filter-options";
 import type { Major } from "./majors";
 import { isClosedPosting, matchesWhen } from "./posting-format";
 
@@ -29,6 +29,13 @@ export function filtersFromSearchParams(params: URLSearchParams): Filters {
   return normalizeFilters(raw);
 }
 
+/** Past recruitment rounds stay out unless a term (or ?term=all) is chosen. Saved postings keep every round. */
+export function postingsInTermScope(postings: Posting[], filters: Filters, now = new Date()): Posting[] {
+  if (filters.term || filters.saved === "true") return postings;
+  const terms = currentTerms(postings, now);
+  return postings.filter(p => terms.has(p.term));
+}
+
 export function queryPostings(
   postings: Posting[],
   rawFilters: Filters,
@@ -44,7 +51,9 @@ export function queryPostings(
   const sanitized = sanitizeFiltersForPostings(rawFilters, postings);
   const filters: Filters = { ...sanitized, sort: sanitized.sort || DEFAULT_POSTING_SORT };
   const hideClosed = filters.closed === "hide";
-  return filterPostings(postings, filters, favoriteIds, major, textMatchIds).filter(
+  const scoped = postingsInTermScope(postings, filters, now);
+  const byTerm = filters.term === ALL_TERMS ? { ...filters, term: undefined } : filters;
+  return filterPostings(scoped, byTerm, favoriteIds, major, textMatchIds).filter(
     p => matchesWhen(p, filters.when, now) && !(hideClosed && isClosedPosting(p, now)),
   );
 }

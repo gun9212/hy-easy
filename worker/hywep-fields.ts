@@ -185,3 +185,21 @@ export function normalizeDetail(detail: DetailFields, row: ListRow, checkedAt = 
     classificationStale: false,
   };
 }
+
+/**
+ * Term (schedule) ids from the term cards' onclick handlers, e.g. `schedule(119);` (docs/HYWEP-STRUCTURE.md §2).
+ */
+export function scheduleIdsFromHandlers(handlers: readonly (string | null)[]): string[] {
+  const ids = handlers.map(h => /\bschedule\(\s*(\d+)\s*\)/.exec(h ?? "")?.[1]).filter((id): id is string => !!id);
+  return [...new Set(ids)];
+}
+
+/**
+ * Card ids above every term being collected. Term ids grow with each round, so these are rounds that opened after
+ * the collected one: a new round HY-WEP does not select by default yet. Empty when nothing is being collected.
+ */
+export function newerSchedules(cardIds: readonly string[], collecting: readonly string[]): string[] {
+  if (!collecting.length) return [];
+  const newest = Math.max(...collecting.map(Number));
+  return cardIds.filter(id => Number(id) > newest);
+}
