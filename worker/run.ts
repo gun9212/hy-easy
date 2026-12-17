@@ -62,6 +62,8 @@ if (!selectors.verified)
 const startUrl = sourceUrl(config.HYWEP_LIST_URL),
   db = createClient(config.NEXT_PUBLIC_SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
+    // supabase-js retries failed reads with waits of up to 7 s. Keep the failure handling the outage tests cover.
+    db: { retry: false },
   });
 const startedAt = Date.now(),
   owner = randomUUID(),

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, CSP_HEADER, newNonce } from "@/lib/csp";
-import { checkSession, supabaseFetch } from "@/lib/supabase/session";
+import { checkSession, DB_OPTIONS, supabaseFetch } from "@/lib/supabase/session";
 
 /** Pages that never read a user: no session refresh, and not marked private. */
 const PUBLIC_PAGES = ["/privacy", "/demo"];
@@ -25,6 +25,7 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PAGES.some(p => request.nextUrl.pathname.startsWith(p));
   if (url && key && !isPublic) {
     const client = createServerClient(url, key, {
+      db: DB_OPTIONS,
       global: { fetch: supabaseFetch() },
       cookies: {
         getAll: () => request.cookies.getAll(),
