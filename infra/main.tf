@@ -117,11 +117,38 @@ resource "google_service_account" "scheduler" {
   display_name = "HY-Easy scheduler"
 }
 
+# Every deploy pushes a new collector image (about 1.4 GB) and backup image. Keep the five newest of each, plus
+# the backup's "latest" tag, for rollbacks; the rest is deleted about a day after it was pushed.
 resource "google_artifact_registry_repository" "images" {
-  repository_id = "hy-easy"
-  location      = var.region
-  format        = "DOCKER"
-  depends_on    = [google_project_service.api]
+  repository_id          = "hy-easy"
+  location               = var.region
+  format                 = "DOCKER"
+  cleanup_policy_dry_run = false
+  cleanup_policies {
+    id     = "delete-old-images"
+    action = "DELETE"
+    condition {
+      tag_state  = "ANY"
+      older_than = "86400s"
+    }
+  }
+  cleanup_policies {
+    id     = "keep-recent-images"
+    action = "KEEP"
+    most_recent_versions {
+      package_name_prefixes = ["collector", "backup"]
+      keep_count            = 5
+    }
+  }
+  cleanup_policies {
+    id     = "keep-latest-tag"
+    action = "KEEP"
+    condition {
+      tag_state    = "TAGGED"
+      tag_prefixes = ["latest"]
+    }
+  }
+  depends_on = [google_project_service.api]
 }
 
 # Operator session cookies (reused between runs to avoid a portal login every 5 minutes).

@@ -27,13 +27,6 @@ variable "backup_image" {
   description = "Initial image; GitHub Actions moves the job to each new backup/ commit afterwards."
 }
 
-locals {
-  backup_schedules = {
-    night = "0 3 * * *"
-    day   = "0 15 * * *"
-  }
-}
-
 resource "google_service_account" "backup" {
   account_id   = "hy-easy-backup"
   display_name = "HY-Easy database backup"
@@ -134,11 +127,11 @@ resource "google_cloud_run_v2_job_iam_member" "backup_invoke" {
   member   = "serviceAccount:${google_service_account.scheduler.email}"
 }
 
+# One job for both daily backups (03:00 and 15:00): Cloud Scheduler is free for three jobs per billing account.
 resource "google_cloud_scheduler_job" "backup" {
-  for_each  = local.backup_schedules
-  name      = "hy-easy-backup-${each.key}"
+  name      = "hy-easy-backup"
   region    = var.region
-  schedule  = each.value
+  schedule  = "0 3,15 * * *"
   time_zone = "Asia/Seoul"
   retry_config {
     retry_count = 1
