@@ -1,5 +1,13 @@
 begin;
 create function pg_temp.assert(ok boolean,message text) returns void language plpgsql as $$ begin if not coalesce(ok,false) then raise exception 'ASSERTION FAILED: %',message; end if; end $$;
+-- Row-level policies must call auth.uid(), is_school_user() and is_admin() once per query, wrapped in a subquery
+-- (an InitPlan), not once per row (Supabase lint auth_rls_initplan).
+select pg_temp.assert(not exists (
+  select 1 from pg_policies where schemaname = 'public'
+    and regexp_replace(coalesce(qual,'') || ' ' || coalesce(with_check,''),
+                       'SELECT (public\.)?(auth\.uid|is_school_user|is_admin)\(\)', '', 'g')
+        ~ '(auth\.uid|is_school_user|is_admin)\(\)'
+), 'a policy calls auth.uid(), is_school_user() or is_admin() per row');
 insert into auth.users values
  ('00000000-0000-4000-8000-000000000001','a@hanyang.ac.kr',now()),
  ('00000000-0000-4000-8000-000000000002','b@hanyang.ac.kr',now()),
