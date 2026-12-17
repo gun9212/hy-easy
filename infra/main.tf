@@ -36,6 +36,17 @@ variable "hywep_list_url" {
   default = "https://hywep.hanyang.ac.kr/compjoinsearch/list.do"
 }
 
+# Comma-separated HY-WEP term ids to collect instead of the default-selected one, e.g. "119,120" while a new round
+# opens before HY-WEP switches its default (alert "HY-Easy 새 현장실습 회차 감지"). Empty: the default term only.
+variable "hywep_schedules" {
+  type    = string
+  default = ""
+  validation {
+    condition     = can(regex("^(\\d+(,\\d+)*)?$", var.hywep_schedules))
+    error_message = "hywep_schedules must be empty or comma-separated term ids, e.g. \"119,120\"."
+  }
+}
+
 variable "model_provider" {
   type    = string
   default = "anthropic"
@@ -73,7 +84,8 @@ locals {
     "hy-easy-anthropic-api-key"     = "ANTHROPIC_API_KEY"
   }
 
-  plain_env = {
+  # HYWEP_SCHEDULES is set only when given, so the default changes nothing on the job.
+  plain_env = merge(var.hywep_schedules == "" ? {} : { HYWEP_SCHEDULES = var.hywep_schedules }, {
     NEXT_PUBLIC_SUPABASE_URL  = var.supabase_url
     HYWEP_LIST_URL            = var.hywep_list_url
     HYWEP_SELECTORS_FILE      = "worker/selectors.verified.json"
@@ -81,7 +93,7 @@ locals {
     HYWEP_SESSION_OBJECT      = "hywep-state.json"
     MODEL_PROVIDER            = var.model_provider
     AI_CLASSIFICATION_ENABLED = tostring(var.ai_enabled)
-  }
+  })
 
   schedules = {
     daytime = "*/10 9-17 * * 1-5"
