@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requestOrigin } from "@/lib/auth";
-import { checkSignIn } from "@/lib/auth-policy";
+import { checkSignIn, signInFailurePath } from "@/lib/auth-policy";
 import {
   CALLBACK_PATH,
   OAUTH_COOKIE_PATH,
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
   const { data, error } = await db.auth.signInWithIdToken({ provider: "google", token: body.id_token, nonce });
   if (error) {
     console.error("google id token sign-in failed", { status: error.status, code: error.code });
-    return done("/login?error=oauth");
+    return done(signInFailurePath(error));
   }
   const access = await checkSignIn(db.auth, data.user);
   if (access !== "school") {

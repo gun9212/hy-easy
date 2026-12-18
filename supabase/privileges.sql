@@ -74,4 +74,7 @@ grant execute on function
   public.purge_expired_activity_days(integer)
 to service_role;
 
+-- Supabase Auth calls the Before User Created hook as supabase_auth_admin; nobody else may run it.
+grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;
+
 commit;
