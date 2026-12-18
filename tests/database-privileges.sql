@@ -11,6 +11,17 @@ end $$;
 
 -- 0. Schema, RLS, and view security posture audit.
 select pg_temp.assert(
+  has_schema_privilege('supabase_auth_admin', 'public', 'usage')
+    and has_function_privilege('supabase_auth_admin', 'public.hook_before_user_created(jsonb)', 'execute'),
+  'Supabase Auth can call the Before User Created hook (schema usage and execute)'
+);
+select pg_temp.assert(
+  not has_function_privilege('anon', 'public.hook_before_user_created(jsonb)', 'execute')
+    and not has_function_privilege('authenticated', 'public.hook_before_user_created(jsonb)', 'execute')
+    and not has_function_privilege('service_role', 'public.hook_before_user_created(jsonb)', 'execute'),
+  'only Supabase Auth can call the Before User Created hook'
+);
+select pg_temp.assert(
   not has_schema_privilege('public', 'public', 'CREATE')
   and not has_schema_privilege('anon', 'public', 'CREATE')
   and not has_schema_privilege('authenticated', 'public', 'CREATE')

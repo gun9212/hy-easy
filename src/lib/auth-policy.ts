@@ -15,6 +15,15 @@ export function isSchoolUser(user: SchoolUser | null): boolean {
   );
 }
 
+/**
+ * Where a failed Supabase sign-in sends the student. The Before User Created hook
+ * (supabase/migrations/202612180001_school_only_signup.sql) refuses a new non-school account with 403, so that one
+ * gets the "use your school account" message instead of the generic error.
+ */
+export function signInFailurePath(error: { status?: number } | null): string {
+  return error?.status === 403 ? "/login?error=school" : "/login?error=oauth";
+}
+
 type UserLookup = { getUser(): Promise<{ data: { user: SchoolUser | null }; error: unknown }> };
 /**
  * Sign-in check on the user the token exchange returned. That reply can miss a Google identity linked during this very

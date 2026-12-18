@@ -8,6 +8,15 @@ select pg_temp.assert(not exists (
                        'SELECT (public\.)?(auth\.uid|is_school_user|is_admin)\(\)', '', 'g')
         ~ '(auth\.uid|is_school_user|is_admin)\(\)'
 ), 'a policy calls auth.uid(), is_school_user() or is_admin() per row');
+-- Before User Created hook: school accounts pass, every other email (or none) is refused with 403.
+select pg_temp.assert(public.hook_before_user_created('{"user":{"email":"Student@Hanyang.ac.kr","app_metadata":{"provider":"google"}}}') = '{}'::jsonb, 'hook allows a school account');
+select pg_temp.assert((public.hook_before_user_created('{"user":{"email":"someone@gmail.com"}}')->'error'->>'http_code')::int = 403, 'hook refuses another domain');
+select pg_temp.assert(public.hook_before_user_created('{"user":{"email":"x@hanyang.ac.kr.evil.com"}}') ? 'error', 'hook refuses a look-alike domain');
+select pg_temp.assert(public.hook_before_user_created('{"user":{}}') ? 'error', 'hook refuses a user without email');
+select pg_temp.assert(has_function_privilege('supabase_auth_admin', 'public.hook_before_user_created(jsonb)', 'execute')
+  and has_schema_privilege('supabase_auth_admin', 'public', 'usage'), 'auth server can run the hook');
+select pg_temp.assert(not has_function_privilege('authenticated', 'public.hook_before_user_created(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.hook_before_user_created(jsonb)', 'execute'), 'clients cannot run the hook');
 insert into auth.users values
  ('00000000-0000-4000-8000-000000000001','a@hanyang.ac.kr',now()),
  ('00000000-0000-4000-8000-000000000002','b@hanyang.ac.kr',now()),

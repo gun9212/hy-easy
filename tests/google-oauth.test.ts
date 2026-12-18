@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
+import { signInFailurePath } from "../src/lib/auth-policy";
 import {
   authorizeUrl,
   hashNonce,
@@ -91,4 +92,15 @@ it("/auth/login without Supabase settings goes back to the login page", async ()
     if (old) process.env.NEXT_PUBLIC_SUPABASE_URL = old;
     if (oldSite) process.env.NEXT_PUBLIC_SITE_URL = oldSite;
   }
+});
+
+describe("signInFailurePath", () => {
+  it("sends a sign-up the school-only hook refused (403) to the school-account message", () => {
+    assert.equal(signInFailurePath({ status: 403 }), "/login?error=school");
+  });
+  it("keeps every other failure on the generic error", () => {
+    assert.equal(signInFailurePath({ status: 400 }), "/login?error=oauth");
+    assert.equal(signInFailurePath({ status: 500 }), "/login?error=oauth");
+    assert.equal(signInFailurePath(null), "/login?error=oauth");
+  });
 });

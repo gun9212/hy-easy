@@ -57,6 +57,7 @@ Supabase 없이 화면만 보려면 `npm run dev` 후 `/demo`를 엽니다.
 
 - **웹**: 운영 DB에 마이그레이션과 RPC가 모두 반영됐는지 확인한 뒤 Vercel에 배포합니다.
 - **수집기·백업**: 해당 코드가 바뀌었을 때만 Cloud Build로 이미지를 만들어 Cloud Run Job에 반영합니다.
+- **가입 제한**: `@hanyang.ac.kr` 계정만 Supabase 사용자로 만들어지도록 Supabase 대시보드의 Authentication > Hooks에서 Before User Created 훅을 Postgres 함수 `public.hook_before_user_created`로 켭니다(마이그레이션 `202612180001_school_only_signup.sql`). 훅은 대시보드 설정이라 코드 배포로 켜지지 않습니다.
 - GCP 인증은 Workload Identity Federation을 씁니다. 이 저장소의 `main` 브랜치만 배포 권한을 받으며, 저장소에 키 파일은 없습니다.
 
 ## 문서

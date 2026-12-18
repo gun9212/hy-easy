@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin, PRIVATE_NO_STORE } from "@/lib/auth";
-import { checkSignIn } from "@/lib/auth-policy";
+import { checkSignIn, signInFailurePath } from "@/lib/auth-policy";
 import { isConfigured, serverClient } from "@/lib/supabase/server";
 import { z } from "@/lib/zod";
 
@@ -28,7 +28,8 @@ export async function POST(request: Request) {
   });
   if (error) {
     console.error("google id token sign-in failed", { status: error.status, code: error.code });
-    return reply("/login?error=oauth", 401);
+    const path = signInFailurePath(error);
+    return reply(path, path.endsWith("school") ? 403 : 401);
   }
   const access = await checkSignIn(db.auth, data.user);
   if (access !== "school") {
