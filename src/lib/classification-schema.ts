@@ -7,8 +7,9 @@ const majorList = (max: number) => z.array(z.enum(SEOUL_MAJORS)).max(max);
 export const majorsSchema = z
   .object({
     requirement: z.enum(MAJOR_REQUIREMENTS),
-    required: majorList(30),
-    preferred: majorList(12),
+    // Every Seoul major: expandMajorGroups turns a list of colleges into all of their majors.
+    required: majorList(SEOUL_MAJORS.length),
+    preferred: majorList(SEOUL_MAJORS.length),
     related: majorList(5),
   })
   .strict();

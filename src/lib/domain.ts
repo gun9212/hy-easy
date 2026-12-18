@@ -303,6 +303,9 @@ const NOT_TASK_QUOTE =
  * - 데이터·AI: the quote must name model, pipeline, crawler, dashboard, Python/R/SQL or statistics work, and must not
  *   be about monitoring or looking up metrics, controlling equipment, fixing research code, or making content.
  * - 디자인: not when the images or video come from generative AI.
+ * - 마케팅, 영업: the quote must name the work the prompt defines for them (ads, SNS, PR and campaigns; proposals,
+ *   clients, deals and sales). Market research, speaker booking and handling complaints only sound like them
+ *   (added 2026-12-17 after the first holdout review).
  * - 재무·회계, 연구개발: the quote must name that role's own work (money, accounts and IR; experiments, design and
  *   testing), not a sales report or market research that only sounds like it.
  */
@@ -313,6 +316,15 @@ const SECONDARY_QUOTE_RULES: Partial<Record<Role, { requires?: RegExp; excludes?
     excludes: /모니터링|조회|제어|코딩개선|코드개선|영상|이미지|콘텐츠/,
   },
   디자인: { excludes: /생성형|AI(를|로)|AI기반|AI활용/i },
+  마케팅: {
+    requires:
+      /광고|SNS|소셜|인스타|유튜브|블로그|커뮤니티|홍보|보도자료|언론|PR|캠페인|퍼포먼스|바이럴|프로모션|브랜딩|뉴스레터|그로스|마케팅/i,
+    excludes: /리서치|시장조사|트렌드|인사이트/,
+  },
+  영업: {
+    requires:
+      /영업|세일즈|sales|고객사|거래처|딜러|대리점|바이어|수주|입찰|견적|제안|계약|매출|판매|B2B|파트너십|고객발굴|신규고객|리드/i,
+  },
   "재무·회계": {
     requires:
       /재무|회계|결산|세금|세무|급여|정산|결제|예산|비용|자금|증빙|전표|손익|P&L|가치평가|valuation|공시|IR|투자자|settlement/i,
