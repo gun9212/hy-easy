@@ -3,6 +3,7 @@
 //
 // Usage:
 //   npm run evaluate:sample-holdout -- [--count 30] [--out evals/classification-holdout.draft.json] [--seed hy-holdout-v1]
+//     [--exclude evals/classification-holdout.json ...]
 // Label the drafted `expected` fields by hand from source text (never copy model predictions), then rename to
 // evals/classification-holdout.json and run `npm run evaluate -- --set holdout --run --repeat 2`.
 import { readFile, writeFile } from "node:fs/promises";
@@ -35,8 +36,14 @@ async function main(): Promise<void> {
   const seed = stringOption("--seed", "hy-holdout-v1");
 
   const tuning = goldenSetSchema.parse(JSON.parse(await readFile(TUNING_PATH, "utf8")));
-  const excludeIds = new Set(tuning.cases.map(c => c.id));
-  const excludeInputHashes = new Set(tuning.cases.map(c => caseInputHash(c.input)));
+  // Earlier holdout sets (--exclude, repeatable) are used up too: a new holdout must not reuse their postings.
+  const excludePaths = args.flatMap((a, i) => (a === "--exclude" && args[i + 1] ? [args[i + 1]] : []));
+  const earlier = await Promise.all(
+    excludePaths.map(async path => goldenSetSchema.parse(JSON.parse(await readFile(path, "utf8"))).cases),
+  );
+  const used = [...tuning.cases, ...earlier.flat()];
+  const excludeIds = new Set(used.map(c => c.id));
+  const excludeInputHashes = new Set(used.map(c => caseInputHash(c.input)));
 
   const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -68,7 +75,9 @@ async function main(): Promise<void> {
   };
 
   await writeFile(outPath, `${JSON.stringify(draft, null, 2)}\n`, { mode: 0o600 });
-  console.log(`홀드아웃 초안 ${selected.length}건 저장 완료: ${outPath} (조정용 ${tuning.cases.length}건과 중복 0건)`);
+  console.log(
+    `홀드아웃 초안 ${selected.length}건 저장 완료: ${outPath} (조정용 ${tuning.cases.length}건, 이전 홀드아웃 ${used.length - tuning.cases.length}건과 중복 0건)`,
+  );
 }
 
 main().catch((error: unknown) => {

@@ -13,11 +13,14 @@ import {
   failedCallUsage,
 } from "../src/lib/classifier";
 import { assertEvidence } from "../src/lib/domain";
+import { addComputingRelated } from "../src/lib/major-groups";
 import { samplePostings } from "../src/lib/sample";
 import { classificationInput } from "../src/lib/normalize";
 const p = samplePostings[0],
   input = classificationInput(p),
-  result = p.classification!;
+  result = p.classification!,
+  // What parseModelResponse stores: the sample is a 개발 posting, so the computing majors lead its related list.
+  stored = { ...result, majors: addComputingRelated(result.primaryRole, result.majors!) };
 function response(stop = "end_turn", classification: object = { ...result, secondaryEvidence: [] }) {
   return {
     stop_reason: stop,
@@ -50,12 +53,12 @@ it("첨부 공고의 anthropic 직접 호출 페이로드에도 첨부 규칙(AT
   assert.equal(payload.messages[0].content[0].text.startsWith(ATTACHMENT_RULES), true);
 });
 it("직접 호출 응답도 같은 검증(거절·잘림 차단)을 거침", () => {
-  assert.deepEqual(parseModelResponse("anthropic", input, response()).classification, result);
+  assert.deepEqual(parseModelResponse("anthropic", input, response()).classification, stored);
   assert.throws(() => parseModelResponse("anthropic", input, response("refusal")));
   assert.equal(estimateCost("anthropic", 3000, 500), estimateCost("claude", 3000, 500));
 });
 it("text 블록을 타입으로 찾아 분류 결과 파싱", () =>
-  assert.deepEqual(parseModelResponse("claude", input, response()).classification, result));
+  assert.deepEqual(parseModelResponse("claude", input, response()).classification, stored));
 it("거절·출력 잘림을 정상 결과로 저장하지 않음", () => {
   for (const stop of ["refusal", "max_tokens"])
     assert.throws(() => parseModelResponse("claude", input, response(stop)));
@@ -261,4 +264,15 @@ it("모델까지 가지 않은 실패는 호출로 기록하지 않고, API가 �
     outputTokens: 0,
     costUsd: 0,
   });
+});
+it("모델 답의 학과를 공고에 적힌 계열 전체로 넓힘", () => {
+  const posting = { ...input, qualifications: `${input.qualifications}\n*전공 : 공학계열` };
+  const answer = {
+    ...result,
+    majors: { requirement: "listed", required: ["컴퓨터소프트웨어학부"], preferred: [], related: [] },
+    secondaryEvidence: [],
+  };
+  const majors = parseModelResponse("anthropic", posting, response("end_turn", answer)).classification.majors!;
+  assert.equal(majors.required.length, 22);
+  assert.ok(majors.required.includes("정보공학전공"));
 });

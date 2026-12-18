@@ -210,13 +210,35 @@ describe("원문 정규화와 비교", () => {
       );
     });
     it("주 직군·중복 직군은 빼고 최대 2개", () => {
-      const quote = "메타 광고 캠페인을 직접 집행합니다";
+      const quote = "고객사에 제안한 메타 광고 캠페인을 직접 집행합니다";
+      const posting = { ...input, tasks: `${input.tasks}\n${quote}` };
       const claimed = (["기획", "마케팅", "마케팅", "영업", "디자인"] as const).map(role => ({
         role,
         quote,
         field: "tasks" as const,
       }));
-      assert.deepEqual(roles(claimed), ["마케팅", "영업"]);
+      assert.deepEqual(roles(claimed, posting), ["마케팅", "영업"]);
+    });
+    it("마케팅과 영업은 프롬프트가 정한 그 직군의 일을 말하는 인용만 남김", () => {
+      const tasks = [
+        "학습자와 고객의 관점에서 최신 트렌드를 분석하여 시장성 있는 리포트를 작성",
+        "업계 Top-Tier 연사 및 전문가를 직접 섭외",
+        "이해관계자 (교육생, 발주기관) 클레임 및 요구사항 대응",
+        "인스타그램 채널을 직접 운영하고 게시물을 올립니다",
+        "신규 고객사를 발굴하고 견적과 계약을 관리합니다",
+        "마케팅 리서치 프로젝트 관련 업무 전반 지원",
+        "트렌드 분석을 바탕으로 SNS 캠페인을 기획하고 집행",
+      ].join("\n");
+      const posting = { ...input, tasks: `${input.tasks}\n${tasks}` };
+      const one = (role: "마케팅" | "영업", quote: string) => roles([{ role, quote, field: "tasks" }], posting);
+      assert.deepEqual(one("마케팅", "트렌드를 분석하여 시장성 있는 리포트를 작성"), []);
+      assert.deepEqual(one("마케팅", "업계 Top-Tier 연사 및 전문가를 직접 섭외"), []);
+      assert.deepEqual(one("영업", "이해관계자 (교육생, 발주기관) 클레임 및 요구사항 대응"), []);
+      assert.deepEqual(one("마케팅", "인스타그램 채널을 직접 운영하고 게시물을 올립니다"), ["마케팅"]);
+      assert.deepEqual(one("영업", "신규 고객사를 발굴하고 견적과 계약을 관리합니다"), ["영업"]);
+      // Research alone is not marketing work; research that feeds an SNS campaign the student runs is.
+      assert.deepEqual(one("마케팅", "마케팅 리서치 프로젝트 관련 업무 전반 지원"), []);
+      assert.deepEqual(one("마케팅", "트렌드 분석을 바탕으로 SNS 캠페인을 기획하고 집행"), ["마케팅"]);
     });
     it("데이터·AI는 모델·파이프라인·Python 같은 작업어가 있고 모니터링·장비 제어가 아닐 때만 남김", () => {
       const tasks = [
