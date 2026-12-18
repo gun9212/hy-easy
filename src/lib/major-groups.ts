@@ -73,6 +73,9 @@ const GROUPS: readonly { pattern: RegExp; majors: () => Major[]; byName: boolean
 /** Lines that talk about majors; other lines ("SW 개발 경험", "디자인 툴 활용") are about skills or tasks. */
 const MAJOR_LINE = /전공|학과|학부|계열|선발대상|단과대/;
 const PREFERENCE = /우대|선호/;
+/** The line HY-WEP uses to set who may apply ("*전공 : 공학계열", "선발대상: 경영대학"), read with whitespace removed. */
+const ELIGIBILITY_LINE = /^[^가-힣A-Za-z0-9]*(전공|선발대상):/;
+const NO_RESTRICTION = /무관|제한없|관계없|상관없|불문|모든전공|전공전체|전학과/;
 /** Same cap as majorsSchema: a posting may list every college. */
 const MAX_LISTED = SEOUL_MAJORS.length;
 
@@ -107,9 +110,10 @@ function withoutSeoulMajors(compact: string): string {
 
 /**
  * Adds every major of a group the posting names in its 선발대상 or 자격요건 lines: to required when the line sets who
- * may apply and the model found a major restriction, to preferred when the line (or a parenthesis in it) says 우대/선호. A line in a
- * no-restriction posting that is not a preference ("이공계 전공자" under 요구 역량 of a 전공무관 posting) adds nothing,
- * as the prompt only lets 우대/선호 majors into preferred. Attachments are left alone: they often list many
+ * may apply and the model found a major restriction (or the line is the posting's 전공:/선발대상: line, whatever the model
+ * read), to preferred when the line (or a parenthesis in it) says 우대/선호. A line in a no-restriction posting that is
+ * not a preference ("이공계 전공자" under 요구 역량 of a 전공무관 posting) adds nothing, as the prompt only lets 우대/선호
+ * majors into preferred. Attachments are left alone: they often list many
  * departments. Preferred never repeats a required major.
  */
 export function expandMajorGroups(input: ClassificationInput, majors: PostingMajors): PostingMajors {
@@ -117,6 +121,12 @@ export function expandMajorGroups(input: ClassificationInput, majors: PostingMaj
   const preferred = new Set<Major>(majors.preferred as Major[]);
   let requirement = majors.requirement;
   const lines = `${input.practiceInfo}\n${input.qualifications}`.split("\n");
+  // The model sometimes reads "*전공 : 공학계열" as any major. A 전공:/선발대상: line that names a group decides, unless
+  // one of those lines says the posting is open to every major ("*전공 : 전공무관" over a 요구 역량 line).
+  const open = lines.some(line => {
+    const compact = line.replace(/\s+/g, "");
+    return ELIGIBILITY_LINE.test(compact) && NO_RESTRICTION.test(compact.replace(/\([^)]*\)?/g, ""));
+  });
   const add = (text: string, target: Set<Major>) => {
     const groups = GROUPS.filter(g => g.pattern.test(g.byName ? text : withoutSeoulMajors(text)));
     for (const g of groups) for (const m of g.majors()) target.add(m);
@@ -134,7 +144,8 @@ export function expandMajorGroups(input: ClassificationInput, majors: PostingMaj
       continue;
     }
     for (const aside of asides) if (PREFERENCE.test(aside)) add(aside, preferred);
-    if (requirement !== "any" && !/무관/.test(outside) && add(outside, required)) requirement = "listed";
+    const setsWhoMayApply = requirement !== "any" || (!open && ELIGIBILITY_LINE.test(compact));
+    if (setsWhoMayApply && !NO_RESTRICTION.test(outside) && add(outside, required)) requirement = "listed";
   }
   return {
     ...majors,
