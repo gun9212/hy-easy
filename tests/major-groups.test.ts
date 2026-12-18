@@ -98,6 +98,58 @@ describe("expandMajorGroups", () => {
   });
 });
 
+describe("expandMajorGroups when the model reads a 전공: line as any major", () => {
+  const any = majors({ requirement: "any" });
+  it("lists the group a 전공: or 선발대상: line names (v3 misses)", () => {
+    const gc = expandMajorGroups(
+      input("*전공 : 컴퓨터공학 · 소프트웨어 · AI 관련", "선발대상: 컴퓨터공학, 소프트웨어, AI 관련"),
+      any,
+    );
+    assert.equal(gc.requirement, "listed");
+    assert.deepEqual(
+      new Set(gc.required),
+      new Set(["컴퓨터소프트웨어학부", "데이터사이언스학부", "정보시스템학과", "정보공학전공"]),
+    );
+    const eng = expandMajorGroups(input("-전공 : 공학계열", "선발대상: 공학계열"), any);
+    assert.equal(eng.requirement, "listed");
+    assert.equal(eng.required.length, 22);
+    const biz = expandMajorGroups(input("*전공 : 경영대학", "선발대상: 경영대학"), any);
+    assert.deepEqual(new Set(biz.required), new Set(["경영학부", "파이낸스경영학과"]));
+  });
+
+  it("keeps any when a 전공: line says the posting is open, even with a 요구 역량 major line", () => {
+    const out = expandMajorGroups(
+      input(
+        "*전공 : 전공무관\n*요구 역량 : 인공지능, 전기전자, 컴퓨터공학, 데이터사이언스학과, 의공학과 등 관련 이공계열 전공",
+        "선발대상: 전공무관",
+      ),
+      any,
+    );
+    assert.equal(out.requirement, "any");
+    assert.deepEqual(out.required, []);
+  });
+
+  it("keeps any for other no-restriction wording and for lines that are not 전공: lines", () => {
+    for (const line of ["*전공 : 제한 없음", "-전공: 관계없음", "선발대상: 전학과"])
+      assert.deepEqual(expandMajorGroups(input(`${line}\n- 공학계열 전공자`, ""), any), any, line);
+    assert.deepEqual(expandMajorGroups(input("- 컴퓨터공학 관련 전공자", ""), any), any);
+  });
+
+  it("lets the 전공: line win over the 선발대상 summary", () => {
+    const colleges = expandMajorGroups(input("*전공 : 공과대학, 인문과학대학, 경영대학", "선발대상: 전공무관"), any);
+    assert.equal(colleges.requirement, "listed");
+    assert.ok(colleges.required.includes("철학과") && colleges.required.includes("정보공학전공"));
+    const open = expandMajorGroups(
+      input(
+        "*전공 : 전공 무관, 소프트웨어/컴퓨터, AI/인공지능/데이터 관련 학부",
+        "선발대상: 소프트웨어/컴퓨터/AI/인공지능/데이터 등",
+      ),
+      any,
+    );
+    assert.deepEqual(open, any);
+  });
+});
+
 describe("addComputingRelated", () => {
   it("puts the four computing majors first in related for software, data and infrastructure work", () => {
     const out = addComputingRelated(
