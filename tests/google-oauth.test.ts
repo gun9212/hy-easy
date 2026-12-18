@@ -94,6 +94,30 @@ it("/auth/login without Supabase settings goes back to the login page", async ()
   }
 });
 
+it("/auth/login without the Google client secret shows the setup message instead of another sign-in flow", async () => {
+  const saved = {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    secret: process.env.GOOGLE_CLIENT_SECRET,
+  };
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "anon";
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "client";
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  try {
+    const response = await login(new Request("https://hy-easy.vercel.app/auth/login"));
+    assert.equal(response.headers.get("location"), "https://hy-easy.vercel.app/login?error=setup");
+  } finally {
+    const restore = (name: string, value: string | undefined) =>
+      value === undefined ? delete process.env[name] : (process.env[name] = value);
+    restore("NEXT_PUBLIC_SUPABASE_URL", saved.url);
+    restore("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", saved.key);
+    restore("NEXT_PUBLIC_GOOGLE_CLIENT_ID", saved.id);
+    restore("GOOGLE_CLIENT_SECRET", saved.secret);
+  }
+});
+
 describe("signInFailurePath", () => {
   it("sends a sign-up the school-only hook refused (403) to the school-account message", () => {
     assert.equal(signInFailurePath({ status: 403 }), "/login?error=school");
