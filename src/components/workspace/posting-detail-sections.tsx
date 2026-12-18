@@ -125,6 +125,12 @@ export function Majors({ posting: p, major }: { posting: Posting; major: Major |
       {p.classificationStale && (
         <Text type="supporting">원문이 바뀌어 재분류 중입니다. 지원 가능 전공을 아래 원문에서 확인해 주세요.</Text>
       )}
+      {fit === "other" && (
+        <Text type="supporting">
+          공고가 다른 전공을 지원 대상으로 적었어요. 실제로는 다른 전공 학생도 지원하는 경우가 있으니, 지원할 수 있는지
+          자격사항이나 담당자에게 확인하세요.
+        </Text>
+      )}
       {fit === "adjacent" && (
         <Text type="supporting">
           내 전공과 같은 분야의 전공을 대상으로 하는 공고입니다. 관련 전공으로 지원할 수 있는지 자격사항이나 담당자에게

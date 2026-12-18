@@ -58,9 +58,9 @@ describe("queryPostings parity between /api/postings and PostingsView", () => {
       },
     ];
 
-    const params = new URLSearchParams("when=open&when=ignored");
+    const params = new URLSearchParams("when=open&when=ignored&others=hide");
     const filters = filtersFromSearchParams(params);
-    assert.deepEqual(filters, { when: "open" });
+    assert.deepEqual(filters, { when: "open", others: "hide" });
 
     const apiResult = queryPostings(items, filters, { major: "컴퓨터소프트웨어학부", now });
     const screenResult = filterPostings(
@@ -74,7 +74,7 @@ describe("queryPostings parity between /api/postings and PostingsView", () => {
       apiResult.map(p => p.id),
       screenResult.map(p => p.id),
     );
-    // p-other-major is hidden by major, p-closed is excluded by when=open, and p-soon-open sorts before p-later-open.
+    // p-other-major is hidden by others=hide, p-closed is excluded by when=open, and p-soon-open sorts before p-later-open.
     assert.deepEqual(
       apiResult.map(p => p.id),
       ["p-soon-open", "p-later-open"],
@@ -82,14 +82,14 @@ describe("queryPostings parity between /api/postings and PostingsView", () => {
 
     // when=soon narrows to closing soon only.
     assert.deepEqual(
-      queryPostings(items, { when: "soon" }, { major: "컴퓨터소프트웨어학부", now }).map(p => p.id),
+      queryPostings(items, { when: "soon", others: "hide" }, { major: "컴퓨터소프트웨어학부", now }).map(p => p.id),
       ["p-soon-open"],
     );
 
-    // Explicit sort=latest overrides the default deadline sort.
+    // Explicit sort=latest overrides the default deadline sort; without others=hide the other-major posting stays.
     assert.deepEqual(
       queryPostings(items, { when: "open", sort: "latest" }, { major: "컴퓨터소프트웨어학부", now }).map(p => p.id),
-      ["p-later-open", "p-soon-open"],
+      ["p-later-open", "p-other-major", "p-soon-open"],
     );
   });
 

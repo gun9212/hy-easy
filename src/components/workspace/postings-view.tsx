@@ -62,12 +62,12 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
     () => queryPostings(postings, filters, { favoriteIds, major, now, textMatchIds }),
     [postings, filters, favoriteIds, major, now, textMatchIds],
   );
-  // With a major chosen, postings only other majors can apply to are hidden; show how many, and the narrower count.
+  // With a major chosen and other-major postings hidden, show how many there are in all, and the narrower count.
   const majorCounts = useMemo(() => {
     if (!major) return null;
     const options = { favoriteIds, major, now, textMatchIds };
     return {
-      all: queryPostings(postings, { ...filters, mine: "", others: "true" }, options).length,
+      all: queryPostings(postings, { ...filters, mine: "", others: "" }, options).length,
       related: queryPostings(postings, { ...filters, mine: "true", others: "" }, options).length,
     };
   }, [postings, filters, favoriteIds, major, now, textMatchIds]);
@@ -95,7 +95,7 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
       filters.closed === "hide" ||
       filters.mine === "true",
   );
-  const hiddenByMajorOnly = savedFiltered && !hasSearchOrFilter && Boolean(props.major) && filters.others !== "true";
+  const hiddenByMajorOnly = savedFiltered && !hasSearchOrFilter && Boolean(props.major) && filters.others === "hide";
   return (
     <VStack gap={4}>
       {/* With nothing saved yet the counts and filters have nothing to act on, so the empty state comes first. */}
@@ -155,7 +155,7 @@ export const PostingsView = memo(function PostingsView(props: Props): React.Reac
               <Button
                 variant="secondary"
                 label="다른 전공 대상도 보기"
-                onClick={() => props.updateFilters({ others: "true" })}
+                onClick={() => props.updateFilters({ others: "" })}
               />
             ) : savedFiltered ? (
               <Button

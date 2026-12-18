@@ -80,9 +80,9 @@ function Checks({ filters, updateFilters, majorCounts }: Pick<Props, "filters" |
         onChange={checked => updateFilters({ mine: checked ? "true" : "" })}
       />
       <CheckboxInput
-        label="다른 전공 대상도 보기"
-        value={filters.others === "true"}
-        onChange={checked => updateFilters({ others: checked ? "true" : "" })}
+        label="다른 전공 대상 숨기기"
+        value={filters.others === "hide"}
+        onChange={checked => updateFilters({ others: checked ? "hide" : "" })}
       />
     </HStack>
   );
@@ -99,7 +99,7 @@ function extraCount(filters: Filters): number {
   return (
     [filters.term, filters.location, filters.duration, filters.stipend].filter(Boolean).length +
     (filters.mine === "true" ? 1 : 0) +
-    (filters.others === "true" ? 1 : 0)
+    (filters.others === "hide" ? 1 : 0)
   );
 }
 

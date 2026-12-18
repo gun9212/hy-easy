@@ -94,7 +94,7 @@ describe("원문 정규화와 비교", () => {
       when: "zzz",
       saved: "invalid",
       mine: "no",
-      others: "0",
+      others: "true",
       stipend: "abc",
       duration: "-3",
       page: "abc",
@@ -299,7 +299,8 @@ describe("majorFit", () => {
     assert.equal(majorFit(p, "국어국문학과"), "other");
     const open = { ...p, recruitment: "open" as const, deadline: { ...p.deadline, at: null, date: null } };
     assert.equal(filterPostings([open], { mine: "true" }, [], "정보공학전공").length, 1);
-    assert.equal(filterPostings([open], {}, [], "국어국문학과").length, 0);
+    assert.equal(filterPostings([open], {}, [], "국어국문학과").length, 1);
+    assert.equal(filterPostings([open], { others: "hide" }, [], "국어국문학과").length, 0);
   });
   it("전공무관 공고는 우대, 관련 업무 순으로 알려줌", () => {
     const p = withMajors({ requirement: "any", required: [], preferred: ["경영학부"], related: ["산업공학과"] });
@@ -307,7 +308,7 @@ describe("majorFit", () => {
     assert.equal(majorFit(p, "산업공학과"), "related");
     assert.equal(majorFit(p, "철학과"), "none");
   });
-  it("전공을 고르면 다른 전공만 뽑는 공고를 숨기고, 옵션으로 다시 보여줌", () => {
+  it("다른 전공만 뽑는 공고도 기본으로 보여 주고, 숨기기를 고르면 뺌", () => {
     const open = { ...base, recruitment: "open" as const, deadline: { ...base.deadline, at: null, date: null } };
     const listed = {
       ...open,
@@ -327,9 +328,10 @@ describe("majorFit", () => {
     };
     const ids = (filters = {}, major: "철학과" | "경영학부" | null = "철학과") =>
       filterPostings([listed, any], filters, [], major).map(p => p.id);
-    assert.deepEqual(ids(), ["any"]);
-    assert.deepEqual(ids({}, "경영학부").sort(), ["any", "listed"]);
-    assert.deepEqual(ids({ others: "true" }).sort(), ["any", "listed"]);
+    // Shown by default: a listed major is what the company asks for, and other majors often apply anyway.
+    assert.deepEqual(ids().sort(), ["any", "listed"]);
+    assert.deepEqual(ids({ others: "hide" }), ["any"]);
+    assert.deepEqual(ids({ others: "hide" }, "경영학부").sort(), ["any", "listed"]);
     assert.deepEqual(ids({}, null).sort(), ["any", "listed"]);
   });
   it("원문 변경으로 분류가 오래된 공고는 재분류 전까지 숨기지 않고 원문 확인 필요로 표시", () => {
@@ -350,9 +352,13 @@ describe("majorFit", () => {
       filterPostings([stale], {}, [], "철학과").map(p => p.id),
       ["stale-listed"],
     );
-    // Once re-classified (no longer stale), normal major hiding resumes.
     assert.deepEqual(
-      filterPostings([{ ...stale, classificationStale: false }], {}, [], "철학과").map(p => p.id),
+      filterPostings([stale], { others: "hide" }, [], "철학과").map(p => p.id),
+      ["stale-listed"],
+    );
+    // Once re-classified (no longer stale), the hide option applies again.
+    assert.deepEqual(
+      filterPostings([{ ...stale, classificationStale: false }], { others: "hide" }, [], "철학과").map(p => p.id),
       [],
     );
   });

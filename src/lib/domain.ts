@@ -364,7 +364,10 @@ export type Filters = {
   /** Side-nav shortcuts: "open" (not closed), "soon" (open, closing within three days) or "new" (first seen in the last three KST business days). */
   when?: string;
   mine?: string;
-  /** "true": keep postings restricted to other majors when a major is chosen (hidden by default). */
+  /**
+   * "hide": with a major chosen, leave out postings that name only other majors. Shown by default: companies often
+   * take students from other majors anyway, so a listed major is what the company asks for, not a hard rule.
+   */
   others?: string;
   /** "hide": leave out postings whose recruitment has ended (the "마감된 공고" group), whatever the sort. */
   closed?: string;
@@ -417,7 +420,8 @@ export function normalizeFilters(raw: Record<string, string | string[] | undefin
     if (key === "sort" && !POSTING_SORTS.has(first)) continue;
     if (key === "when" && !WHEN_VALUES.has(first)) continue;
     if (key === "saved" && !SAVED_VALUES.has(first)) continue;
-    if ((key === "mine" || key === "others") && first !== "true") continue;
+    if (key === "mine" && first !== "true") continue;
+    if (key === "others" && first !== "hide") continue;
     if (key === "closed" && first !== "hide") continue;
     if ((key === "duration" || key === "stipend" || key === "page") && !POSITIVE_INT.test(first)) continue;
     if ((key === "open" || key === "posting") && !POSTING_ID.test(first)) continue;
@@ -460,7 +464,7 @@ export function filterPostings(
       (!filters.stipend ||
         (p.stipend.unit === "month" && p.stipend.amount !== null && p.stipend.amount >= Number(filters.stipend))) &&
       (filters.saved !== "true" || favoriteIds.includes(p.id)) &&
-      (!major || filters.others === "true" || majorFit(p, major) !== "other") &&
+      (!major || filters.others !== "hide" || majorFit(p, major) !== "other") &&
       (filters.mine !== "true" || !major || MINE_FITS.includes(majorFit(p, major)))
     );
   });
