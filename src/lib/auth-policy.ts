@@ -48,7 +48,7 @@ export type SchoolClaims = {
   app_metadata?: { provider?: string; providers?: string[] };
 };
 /**
- * Per-request check from token claims. Sign-in (auth/google, auth/callback) already ran the full isSchoolUser
+ * Per-request check from token claims. Sign-in (auth/google, auth/google/callback) already ran the full isSchoolUser
  * check against the auth server, and the database enforces is_school_user() on every row; this keeps a token for
  * any other account (another domain, anonymous, a non-Google provider) out of the app. Only server-controlled
  * claims are used: email and app_metadata cannot be changed by the user.
