@@ -319,7 +319,10 @@ const SECONDARY_QUOTE_RULES: Partial<Record<Role, { requires?: RegExp; excludes?
   마케팅: {
     requires:
       /광고|SNS|소셜|인스타|유튜브|블로그|커뮤니티|홍보|보도자료|언론|PR|캠페인|퍼포먼스|바이럴|프로모션|브랜딩|뉴스레터|그로스|마케팅/i,
-    excludes: /리서치|시장조사|트렌드|인사이트/,
+    // Research alone ("마케팅 리서치", "트렌드 분석") is not marketing work; research that feeds a named task is
+    // ("트렌드 분석을 바탕으로 SNS 캠페인을 기획하고 집행").
+    excludes:
+      /^(?!.*(광고|SNS|소셜|인스타|유튜브|블로그|커뮤니티|홍보|보도자료|언론|PR|캠페인|퍼포먼스|바이럴|프로모션|브랜딩|뉴스레터|그로스)).*(리서치|시장조사|트렌드|인사이트)/i,
   },
   영업: {
     requires:
