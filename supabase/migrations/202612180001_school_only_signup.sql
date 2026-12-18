@@ -25,4 +25,6 @@ end;
 $$;
 
 revoke all on function public.hook_before_user_created(jsonb) from public, anon, authenticated, service_role;
+-- Supabase Auth calls the hook as supabase_auth_admin, which needs the schema as well as the function.
+grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;

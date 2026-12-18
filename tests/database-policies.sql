@@ -13,7 +13,8 @@ select pg_temp.assert(public.hook_before_user_created('{"user":{"email":"Student
 select pg_temp.assert((public.hook_before_user_created('{"user":{"email":"someone@gmail.com"}}')->'error'->>'http_code')::int = 403, 'hook refuses another domain');
 select pg_temp.assert(public.hook_before_user_created('{"user":{"email":"x@hanyang.ac.kr.evil.com"}}') ? 'error', 'hook refuses a look-alike domain');
 select pg_temp.assert(public.hook_before_user_created('{"user":{}}') ? 'error', 'hook refuses a user without email');
-select pg_temp.assert(has_function_privilege('supabase_auth_admin', 'public.hook_before_user_created(jsonb)', 'execute'), 'auth server can run the hook');
+select pg_temp.assert(has_function_privilege('supabase_auth_admin', 'public.hook_before_user_created(jsonb)', 'execute')
+  and has_schema_privilege('supabase_auth_admin', 'public', 'usage'), 'auth server can run the hook');
 select pg_temp.assert(not has_function_privilege('authenticated', 'public.hook_before_user_created(jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.hook_before_user_created(jsonb)', 'execute'), 'clients cannot run the hook');
 insert into auth.users values

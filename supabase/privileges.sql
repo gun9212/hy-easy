@@ -74,7 +74,9 @@ grant execute on function
   public.purge_expired_activity_days(integer)
 to service_role;
 
--- Supabase Auth calls the Before User Created hook as supabase_auth_admin; nobody else may run it.
+-- Supabase Auth calls the Before User Created hook as supabase_auth_admin; nobody else may run it. A restore recreates
+-- the public schema, so the schema grant goes too and must be given back or every sign-up fails.
+grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;
 
 commit;
