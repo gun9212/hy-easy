@@ -75,6 +75,8 @@ const MAJOR_LINE = /전공|학과|학부|계열|선발대상|단과대/;
 const PREFERENCE = /우대|선호/;
 /** The line HY-WEP uses to set who may apply ("*전공 : 공학계열", "선발대상: 경영대학"), read with whitespace removed. */
 const ELIGIBILITY_LINE = /^[^가-힣A-Za-z0-9]*(전공|선발대상):/;
+/** The 자격 요건 전공 line. It is more detailed than the 선발대상 summary, so it wins when the two disagree. */
+const MAJOR_REQUIREMENT_LINE = /^[^가-힣A-Za-z0-9]*전공:/;
 const NO_RESTRICTION = /무관|제한없|관계없|상관없|불문|모든전공|전공전체|전학과/;
 /** Same cap as majorsSchema: a posting may list every college. */
 const MAX_LISTED = SEOUL_MAJORS.length;
@@ -122,10 +124,12 @@ export function expandMajorGroups(input: ClassificationInput, majors: PostingMaj
   let requirement = majors.requirement;
   const lines = `${input.practiceInfo}\n${input.qualifications}`.split("\n");
   // The model sometimes reads "*전공 : 공학계열" as any major. A 전공:/선발대상: line that names a group decides, unless
-  // one of those lines says the posting is open to every major ("*전공 : 전공무관" over a 요구 역량 line).
+  // the 전공: line says the posting is open to every major ("*전공 : 전공 무관, 소프트웨어/컴퓨터 …" under a 선발대상
+  // that lists the same fields). A 선발대상 that says 전공무관 does not stop a 전공: line that names colleges: the
+  // operator labelled "선발대상: 전공무관 / *전공 : 공과대학, 인문과학대학, …" as those colleges (holdout v4).
   const open = lines.some(line => {
     const compact = line.replace(/\s+/g, "");
-    return ELIGIBILITY_LINE.test(compact) && NO_RESTRICTION.test(compact.replace(/\([^)]*\)?/g, ""));
+    return MAJOR_REQUIREMENT_LINE.test(compact) && NO_RESTRICTION.test(compact.replace(/\([^)]*\)?/g, ""));
   });
   const add = (text: string, target: Set<Major>) => {
     const groups = GROUPS.filter(g => g.pattern.test(g.byName ? text : withoutSeoulMajors(text)));

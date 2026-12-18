@@ -134,6 +134,20 @@ describe("expandMajorGroups when the model reads a 전공: line as any major", (
       assert.deepEqual(expandMajorGroups(input(`${line}\n- 공학계열 전공자`, ""), any), any, line);
     assert.deepEqual(expandMajorGroups(input("- 컴퓨터공학 관련 전공자", ""), any), any);
   });
+
+  it("lets the 전공: line win over the 선발대상 summary", () => {
+    const colleges = expandMajorGroups(input("*전공 : 공과대학, 인문과학대학, 경영대학", "선발대상: 전공무관"), any);
+    assert.equal(colleges.requirement, "listed");
+    assert.ok(colleges.required.includes("철학과") && colleges.required.includes("정보공학전공"));
+    const open = expandMajorGroups(
+      input(
+        "*전공 : 전공 무관, 소프트웨어/컴퓨터, AI/인공지능/데이터 관련 학부",
+        "선발대상: 소프트웨어/컴퓨터/AI/인공지능/데이터 등",
+      ),
+      any,
+    );
+    assert.deepEqual(open, any);
+  });
 });
 
 describe("addComputingRelated", () => {
