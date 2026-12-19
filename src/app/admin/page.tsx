@@ -71,7 +71,10 @@ export default async function Admin({
       // Most failed first, so postings that stopped retrying stay within the rows shown.
       db
         .from("classification_queue")
-        .select("posting_id,attempts,last_error", { count: "exact" })
+        .select(
+          "posting_id,attempts,last_error,posting:postings(recruitment:document->>recruitment,deadline:document->deadline)",
+          { count: "exact" },
+        )
         .order("attempts", { ascending: false })
         .order("updated_at", { ascending: false }),
       db
@@ -117,13 +120,16 @@ export default async function Admin({
   const allFeedbackCount = allFeedback.count ?? 0;
   const unreadCount = unreadFeedback.count ?? 0;
   const filteredFeedbackCount = feedbackFilter === "unread" ? unreadCount : allFeedbackCount;
+  const now = new Date();
   const reviewPostings = (review.data ?? []).map(row => row.document as Posting);
   const reviewCount = review.count ?? reviewPostings.length;
-  const { open: openReview, closed: closedReview } = splitByClosed(reviewPostings, new Date());
-  const closedReviewIds = new Set(closedReview.map(p => p.id));
+  const { open: openReview, closed: closedReview } = splitByClosed(reviewPostings, now);
   const reviewTruncated = reviewCount > reviewPostings.length;
+  // Past the fetch limit both counts cover only the rows read, so they are lower bounds.
+  const orMore = reviewTruncated ? " 이상" : "";
   const runRows = (runs.data ?? []) as Run[];
-  const queueRows = (queue.data ?? []) as QueueItem[];
+  // posting_id references postings, so the API returns one object; the untyped client infers an array.
+  const queueRows = (queue.data ?? []) as unknown as QueueItem[];
   const queueCount = queue.count ?? queueRows.length;
   const versionRows = (versions.data ?? []) as Version[];
   const auditRows = (audit.data ?? []) as Audit[];
@@ -147,7 +153,7 @@ export default async function Admin({
       <main className="admin-body">
         <h1>운영 관리</h1>
         <p className="admin-lead">수집이 멈추면 원문을 확인하고, 세션이 만료되면 운영자 세션을 갱신해 주세요.</p>
-        <AdminAlerts runs={runRows} queue={queueRows.filter(q => !closedReviewIds.has(q.posting_id))} />
+        <AdminAlerts runs={runRows} queue={queueRows} now={now} />
 
         <dl className="admin-stats">
           <div>
@@ -173,8 +179,13 @@ export default async function Admin({
           <div>
             <dt>직군 검토 필요</dt>
             <dd>
-              {openReview.length}건{reviewTruncated && " 이상"}
-              {closedReview.length > 0 && <small> 마감 {closedReview.length}건 별도</small>}
+              {openReview.length}건{orMore}
+              {closedReview.length > 0 && (
+                <small>
+                  {" "}
+                  마감 {closedReview.length}건{orMore} 별도
+                </small>
+              )}
             </dd>
           </div>
           <div>
@@ -272,7 +283,7 @@ export default async function Admin({
           <h2>
             직군 검토{" "}
             <span>
-              {openReview.length}건{reviewTruncated && " 이상"}
+              {openReview.length}건{orMore}
             </span>
           </h2>
           <p className="admin-note">
@@ -292,7 +303,10 @@ export default async function Admin({
           {closedReview.length > 0 && (
             <details className="admin-closed-review">
               <summary>
-                마감된 공고 <span>{closedReview.length}건</span>
+                마감된 공고{" "}
+                <span>
+                  {closedReview.length}건{orMore}
+                </span>
               </summary>
               <p className="admin-note">
                 학생 화면에는 마감으로 표시되는 공고입니다. 다음 프롬프트 개선 때 틀린 사례로 모아 볼 수 있습니다.

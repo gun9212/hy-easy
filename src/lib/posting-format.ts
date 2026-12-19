@@ -1,4 +1,12 @@
-import { eligibility, isNewPosting, postedAt, remainingDays, type ApplicationStatus, type Posting } from "./domain";
+import {
+  eligibility,
+  isNewPosting,
+  postedAt,
+  remainingDays,
+  type ApplicationStatus,
+  type Posting,
+  type PostingSchedule,
+} from "./domain";
 
 /** Days counted as "closing soon" (the summary card, the side-nav shortcut and the orange D-day badge). */
 export const SOON_DAYS = 3;
@@ -9,7 +17,7 @@ export function isOpenPosting(posting: Posting, now: Date): boolean {
 }
 
 /** Recruitment has ended: the same rule as the "마감된 공고" group and the detail's 모집 마감 label. */
-export function isClosedPosting(posting: Posting, now: Date): boolean {
+export function isClosedPosting(posting: PostingSchedule, now: Date): boolean {
   return eligibility(posting, [], now).status === "closed";
 }
 

@@ -1,5 +1,5 @@
 // Read-only tables for the admin page: collector runs, the classification queue, source changes and edits.
-import { formatDate, type Posting } from "@/lib/domain";
+import { formatDate, type Posting, type PostingSchedule } from "@/lib/domain";
 import { RetryButton } from "./retry-button";
 
 export type Run = {
@@ -11,7 +11,12 @@ export type Run = {
   changed: number;
   error_code: string | null;
 };
-export type QueueItem = { posting_id: string; attempts: number; last_error: string | null };
+export type QueueItem = {
+  posting_id: string;
+  attempts: number;
+  last_error: string | null;
+  posting?: PostingSchedule | null;
+};
 export type Version = { posting_id: string; captured_at: string };
 /** What the tables need to name a posting. */
 export type PostingName = Pick<Posting, "id" | "company" | "title">;

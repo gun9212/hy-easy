@@ -1,4 +1,5 @@
 // Warning banner at the top of the admin page: what an alert email is about, readable at a glance.
+import { isClosedPosting } from "@/lib/posting-format";
 import type { QueueItem, Run } from "./admin-tables";
 
 const FAILED_STREAK = 3;
@@ -43,10 +44,15 @@ export function detailFailureStreak(runs: Run[]): number {
   return count;
 }
 
-export function AdminAlerts({ runs, queue }: { runs: Run[]; queue: QueueItem[] }) {
+/** Postings the AI gave up on that students can still apply to; closed ones need no action. */
+export function stuckOpenCount(queue: QueueItem[], now: Date): number {
+  return queue.filter(q => q.attempts >= MAX_ATTEMPTS && !(q.posting && isClosedPosting(q.posting, now))).length;
+}
+
+export function AdminAlerts({ runs, queue, now }: { runs: Run[]; queue: QueueItem[]; now: Date }) {
   const streak = failedStreak(runs);
   const detailStreak = detailFailureStreak(runs);
-  const stuck = queue.filter(q => q.attempts >= MAX_ATTEMPTS).length;
+  const stuck = stuckOpenCount(queue, now);
   const alerts: string[] = [];
   if (streak.count >= FAILED_STREAK) {
     const cause = (streak.errorCode && CAUSES[streak.errorCode]) || `오류 코드 ${streak.errorCode ?? "없음"}`;
