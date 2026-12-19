@@ -20,10 +20,13 @@ import {
 import { AuthUnavailable, requireAdmin, HttpError } from "@/lib/auth";
 import { normalizeMonthlyAiCost } from "@/lib/classification-ledger";
 import { formatDate, type Posting } from "@/lib/domain";
+import { splitByClosed } from "@/lib/posting-format";
 import { ADMIN_FEEDBACK_PAGE_SIZE, parseFeedbackQuery } from "@/lib/feedback";
 
 export const dynamic = "force-dynamic";
 const ADMIN_LIST_LIMIT = 30;
+// Review rows are read up to this many so open and closed postings can be told apart before each list is cut.
+const REVIEW_FETCH_LIMIT = 300;
 const RECENT_LIMIT = 20;
 const USAGE_DAYS = 30;
 const AI_COST_MONTHS = 6;
@@ -62,7 +65,7 @@ export default async function Admin({
           "document->>classification.is.null,document->classification->>needsReview.eq.true,document->>classificationStale.eq.true",
         )
         .order("first_seen_at", { ascending: false })
-        .limit(ADMIN_LIST_LIMIT),
+        .limit(REVIEW_FETCH_LIMIT),
       db.from("postings").select("id", { count: "exact", head: true }),
       db.from("collector_runs").select("*").order("started_at", { ascending: false }).limit(RECENT_LIMIT),
       // Most failed first, so postings that stopped retrying stay within the rows shown.
@@ -116,6 +119,9 @@ export default async function Admin({
   const filteredFeedbackCount = feedbackFilter === "unread" ? unreadCount : allFeedbackCount;
   const reviewPostings = (review.data ?? []).map(row => row.document as Posting);
   const reviewCount = review.count ?? reviewPostings.length;
+  const { open: openReview, closed: closedReview } = splitByClosed(reviewPostings, new Date());
+  const closedReviewIds = new Set(closedReview.map(p => p.id));
+  const reviewTruncated = reviewCount > reviewPostings.length;
   const runRows = (runs.data ?? []) as Run[];
   const queueRows = (queue.data ?? []) as QueueItem[];
   const queueCount = queue.count ?? queueRows.length;
@@ -141,7 +147,7 @@ export default async function Admin({
       <main className="admin-body">
         <h1>운영 관리</h1>
         <p className="admin-lead">수집이 멈추면 원문을 확인하고, 세션이 만료되면 운영자 세션을 갱신해 주세요.</p>
-        <AdminAlerts runs={runRows} queue={queueRows} />
+        <AdminAlerts runs={runRows} queue={queueRows.filter(q => !closedReviewIds.has(q.posting_id))} />
 
         <dl className="admin-stats">
           <div>
@@ -166,7 +172,10 @@ export default async function Admin({
           </div>
           <div>
             <dt>직군 검토 필요</dt>
-            <dd>{reviewCount}건</dd>
+            <dd>
+              {openReview.length}건{reviewTruncated && " 이상"}
+              {closedReview.length > 0 && <small> 마감 {closedReview.length}건 별도</small>}
+            </dd>
           </div>
           <div>
             <dt>새 피드백</dt>
@@ -261,20 +270,40 @@ export default async function Admin({
 
         <section className="admin-section">
           <h2>
-            직군 검토 <span>{reviewCount}건</span>
+            직군 검토{" "}
+            <span>
+              {openReview.length}건{reviewTruncated && " 이상"}
+            </span>
           </h2>
           <p className="admin-note">
-            분류가 없거나, AI가 확신하지 못했거나, 원문이 바뀐 공고입니다.
-            {reviewCount > ADMIN_LIST_LIMIT && ` 앞의 ${ADMIN_LIST_LIMIT}건만 보여줍니다.`}
+            분류가 없거나, AI가 확신하지 못했거나, 원문이 바뀐 공고 중 아직 마감되지 않은 공고입니다.
+            {openReview.length > ADMIN_LIST_LIMIT && ` 앞의 ${ADMIN_LIST_LIMIT}건만 보여줍니다.`}
+            {reviewTruncated && ` 검토 대상이 ${reviewCount}건이라 최근 ${REVIEW_FETCH_LIMIT}건만 나눴습니다.`}
           </p>
-          {reviewPostings.length ? (
+          {openReview.length ? (
             <div className="admin-review-list">
-              {reviewPostings.map(p => (
+              {openReview.slice(0, ADMIN_LIST_LIMIT).map(p => (
                 <AdminEditor key={p.id} posting={p} />
               ))}
             </div>
           ) : (
             <p className="admin-empty">검토할 공고가 없습니다.</p>
+          )}
+          {closedReview.length > 0 && (
+            <details className="admin-closed-review">
+              <summary>
+                마감된 공고 <span>{closedReview.length}건</span>
+              </summary>
+              <p className="admin-note">
+                학생 화면에는 마감으로 표시되는 공고입니다. 다음 프롬프트 개선 때 틀린 사례로 모아 볼 수 있습니다.
+                {closedReview.length > ADMIN_LIST_LIMIT && ` 앞의 ${ADMIN_LIST_LIMIT}건만 보여줍니다.`}
+              </p>
+              <div className="admin-review-list">
+                {closedReview.slice(0, ADMIN_LIST_LIMIT).map(p => (
+                  <AdminEditor key={p.id} posting={p} />
+                ))}
+              </div>
+            </details>
           )}
         </section>
 

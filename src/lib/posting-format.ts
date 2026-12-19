@@ -13,6 +13,14 @@ export function isClosedPosting(posting: Posting, now: Date): boolean {
   return eligibility(posting, [], now).status === "closed";
 }
 
+/** Splits postings into still-open (including unknown deadlines) and closed, keeping the given order in each. */
+export function splitByClosed(postings: Posting[], now: Date): { open: Posting[]; closed: Posting[] } {
+  const open: Posting[] = [];
+  const closed: Posting[] = [];
+  for (const p of postings) (isClosedPosting(p, now) ? closed : open).push(p);
+  return { open, closed };
+}
+
 /** Non-closed posting whose recruitment status could not be confirmed from the source text. */
 export function isUnknownRecruitment(posting: Posting, now: Date): boolean {
   return posting.recruitment === "unknown" && eligibility(posting, [], now).status !== "closed";
