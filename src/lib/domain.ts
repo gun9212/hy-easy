@@ -126,7 +126,10 @@ export function isBlocking(status: ApplicationStatus) {
   return status !== "rejected";
 }
 
-export function eligibility(posting: Posting, applications: Application[], now = new Date()): Decision {
+/** The fields the recruitment and deadline rules read, so callers can check them without the whole posting. */
+export type PostingSchedule = Pick<Posting, "recruitment" | "deadline"> & Partial<Posting>;
+
+export function eligibility(posting: PostingSchedule, applications: Application[], now = new Date()): Decision {
   if (posting.recruitment === "closed")
     return { status: "closed", label: "모집 마감", reason: "원문에서 모집 마감이 확인되었습니다." };
   const deadline = posting.deadline;

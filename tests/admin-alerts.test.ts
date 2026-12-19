@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { detailFailureStreak, failedStreak } from "../src/components/admin/admin-alerts";
-import type { Run } from "../src/components/admin/admin-tables";
+import { detailFailureStreak, failedStreak, stuckOpenCount } from "../src/components/admin/admin-alerts";
+import type { QueueItem, Run } from "../src/components/admin/admin-tables";
 
 const run = (status: string, error_code: string | null = null): Run => ({
   id: Math.random().toString(),
@@ -76,4 +76,19 @@ test("the alert email guide covers the outage codes and does not blame the passw
     assert.ok(line, code);
     assert.doesNotMatch(line, /Secret Manager/);
   }
+});
+
+test("the AI-failure alert skips closed postings and keeps ones whose schedule is unknown", () => {
+  const now = new Date("2026-12-18T07:00:00Z");
+  const deadline = (at: string) => ({ raw: at, at, date: at.slice(0, 10), precision: "minute" as const });
+  const item = (attempts: number, posting: QueueItem["posting"]): QueueItem => ({
+    posting_id: "p",
+    attempts,
+    last_error: null,
+    posting,
+  });
+  const open = { recruitment: "open" as const, deadline: deadline("2026-12-20T09:00:00Z") };
+  const expired = { recruitment: "open" as const, deadline: deadline("2026-12-10T15:00:00Z") };
+  assert.equal(stuckOpenCount([item(3, expired), item(3, { ...open, recruitment: "closed" })], now), 0);
+  assert.equal(stuckOpenCount([item(3, open), item(3, null), item(2, open), item(3, expired)], now), 2);
 });

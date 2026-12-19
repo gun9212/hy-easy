@@ -12,6 +12,7 @@ import {
   openCardNote,
   postedShort,
   safeHywepUrl,
+  splitByClosed,
   stipendParts,
 } from "../src/lib/posting-format";
 import { samplePostings } from "../src/lib/sample";
@@ -38,6 +39,22 @@ describe("isClosingSoon / matchesWhen", () => {
     assert.equal(matchesWhen(fresh, "new", NOW), true);
     assert.equal(matchesWhen(old, "new", NOW), false);
     assert.equal(matchesWhen(old, undefined, NOW), true);
+  });
+
+  it("splitByClosed keeps unknown-status postings with the open ones and preserves order", () => {
+    const open = at("2026-11-16", "2026-11-16T09:00:00.000Z", "open");
+    const unknown: Posting = { ...open, id: "unknown", recruitment: "unknown" };
+    const ended: Posting = { ...open, id: "ended", recruitment: "closed" };
+    const expired = at("2026-11-13", "2026-11-13T01:00:00.000Z", "expired");
+    const { open: openRows, closed } = splitByClosed([expired, open, ended, unknown], NOW);
+    assert.deepEqual(
+      openRows.map(p => p.id),
+      [open.id, "unknown"],
+    );
+    assert.deepEqual(
+      closed.map(p => p.id),
+      ["expired", "ended"],
+    );
   });
 
   it("open filter excludes closed and recruitment-status-unknown postings, and openCardNote reflects state", () => {

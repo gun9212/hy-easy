@@ -1256,6 +1256,25 @@
   background: var(--color-error-soft);
   color: var(--color-error);
 }
+.admin-closed-review {
+  margin-top: var(--space-md);
+}
+.admin-closed-review > summary {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-closed-review > summary > span {
+  margin-left: var(--space-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.admin-stats dd small {
+  margin-left: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
 .admin-review-list {
   display: flex;
   flex-direction: column;
